@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import { buildFaturaAciklamasiFromSummary } from './buildFaturaAciklamasi.ts';
 
 /**
- * declarationAdapter @/ import'ları tsx ile zor; overlay sözleşmesini burada doğrula.
- * Gerçek fonksiyon declarationAdapter.invoiceSummaryToFieldOverlay ile aynı kuralları kullanır.
+ * Overlay sözleşmesi: seçili faturanın 1/2/3 alanları; açıklama şablonla;
+ * ham not dökümü yok; kalem listesi burada yok.
  */
 function overlayFromSummary(summary: {
   invoiceNo?: string;
@@ -20,6 +21,7 @@ function overlayFromSummary(summary: {
   buyerName?: string;
   buyerAddress?: string;
   invoiceNotes?: string[];
+  lineCount?: number;
 }): Record<string, string> {
   const formatDateLocal = (iso?: string): string => {
     if (!iso) return '';
@@ -40,11 +42,6 @@ function overlayFromSummary(summary: {
         ? 'Denizyolu'
         : 'Karayolu')
     : '';
-  const notes = (summary.invoiceNotes ?? []).map((n) => String(n).trim()).filter(Boolean);
-  const kapParts: string[] = [];
-  if (summary.totalPackage != null) kapParts.push(`TOPLAM ${summary.totalPackage} KAP`);
-  if (summary.grossKg != null) kapParts.push(`BRÜT KG: ${formatKgLocal(summary.grossKg)}`);
-  if (summary.netKg != null) kapParts.push(`NET KG: ${formatKgLocal(summary.netKg)}`);
   return {
     'Döviz Cinsi': summary.currency ?? '',
     'Gönderici / İhracatçı Ünvanı': summary.sellerName ?? '',
@@ -60,11 +57,11 @@ function overlayFromSummary(summary: {
     'Kap Cinsi': summary.packageType ?? '',
     'Brüt Kilo': formatKgLocal(summary.grossKg),
     'Net Kilo': formatKgLocal(summary.netKg),
-    'Açıklama / Not Alanı': [...notes, kapParts.join(' · ')].filter(Boolean).join('\n'),
+    'Açıklama / Not Alanı': buildFaturaAciklamasiFromSummary(summary),
   };
 }
 
-const a = overlayFromSummary({
+const xml = overlayFromSummary({
   invoiceNo: 'CLK2026000002140',
   invoiceDate: '2026-08-28',
   currency: 'EUR',
@@ -75,37 +72,40 @@ const a = overlayFromSummary({
   totalPackage: 28,
   grossKg: 4088.72,
   netKg: 3290.9,
-  sellerName: 'ÇELİKEL ALÜMİNYUM',
+  sellerName: 'ÇELİKEL ALÜMİNYUM DÖKÜM İMALAT SAN. VE TİC.A.Ş.',
   sellerTaxId: '2410053479',
   buyerName: 'BUYER LTD',
-  buyerAddress: 'Sofia',
-  invoiceNotes: ['1.2. SATIRDAKİ ÜRÜNLER TEDARİK EDİLMİŞTİR.'],
+  lineCount: 4,
+  invoiceNotes: [
+    'ELLİDOKUZBİNSEKİZYÜZYETMİŞYEDİ EUR VE ONYEDİ CENT BANKA : YAPIKREDİ TOPLAM KAP : 28 PALET BRÜT KG : 4.088,72 NET KG : 3.290,90',
+  ],
 });
 
-const b = overlayFromSummary({
-  invoiceNo: 'ORN2026000000309',
+const pdf = overlayFromSummary({
+  invoiceNo: 'CLK2026000002140',
   currency: 'EUR',
-  totalAmount: 1200,
-  totalPackage: 8,
-  grossKg: 560,
-  netKg: 504,
+  deliveryTerm: 'DAP',
+  transportMode: 'Karayolu',
+  lineCount: 4,
 });
 
-assert.equal(a['Fatura No'], 'CLK2026000002140');
-assert.equal(a['Teslim Şekli'], 'DAP');
-assert.equal(a['Taşıma Şekli'], 'Karayolu');
-assert.equal(a['Kap Cinsi'], 'PALET');
-assert.equal(a['Kap Adedi'], '28');
-assert.match(a['Toplam Fatura Bedeli']!, /59\.877,17 EUR/);
-assert.match(a['Açıklama / Not Alanı']!, /TOPLAM 28 KAP/);
-assert.equal(b['Fatura No'], 'ORN2026000000309');
-assert.notEqual(a['Fatura No'], b['Fatura No']);
-assert.match(b['Açıklama / Not Alanı']!, /TOPLAM 8 KAP/);
+assert.equal(xml['Fatura No'], 'CLK2026000002140');
+assert.match(xml['Toplam Fatura Bedeli']!, /59\.877,17 EUR/);
+assert.equal(xml['Kap Adedi'], '28');
+assert.equal(xml['Kap Cinsi'], 'PALET');
+assert.match(xml['Açıklama / Not Alanı']!, /SATIRDAKİ ÜRÜNLER/);
+assert.match(xml['Açıklama / Not Alanı']!, /TOPLAM 28 KAP/);
+assert.match(xml['Açıklama / Not Alanı']!, /VERGİ NO: 2410053479/);
+assert.ok(!/ELLİDOKUZ|BANKA : YAPIKREDİ/.test(xml['Açıklama / Not Alanı']!));
 
-// Seçim değişince 1/2/3 alanları değişir; kalem listesi ayrı kalır (sözleşme)
-const sectionKeys = Object.keys(a);
-assert.ok(sectionKeys.includes('Fatura No'));
-assert.ok(sectionKeys.includes('Açıklama / Not Alanı'));
-assert.ok(!sectionKeys.includes('lineItems'));
+// PDF seyrek: kendi alanları; XML'den kopyalanmaz
+assert.equal(pdf['Fatura No'], 'CLK2026000002140');
+assert.equal(pdf['Toplam Fatura Bedeli'], '');
+assert.equal(pdf['Kap Adedi'], '');
+assert.equal(pdf['Fatura Tarihi'], '');
+assert.notEqual(xml['Toplam Fatura Bedeli'], pdf['Toplam Fatura Bedeli']);
+
+// Kalem listesi overlay'de yok
+assert.ok(!Object.keys(xml).includes('lineItems'));
 
 console.log('invoiceSummaryOverlay.test.ts OK');

@@ -2,7 +2,11 @@ import type { Declaration as BackendDeclaration } from "@/api/types/declaration.
 import type { DocumentType, NormalizedDeclaration, UploadedDocument } from "@/api/types/document.types";
 import { mergeNormalizedFromApi } from "@/api/types/document.types";
 import { isWeightUnit } from "@/domain/weightUnit";
-import { buildFaturaAciklamasi, isTotalsOnlyAciklama } from "./buildFaturaAciklamasi";
+import {
+  buildFaturaAciklamasi,
+  buildFaturaAciklamasiFromSummary,
+  isTotalsOnlyAciklama,
+} from "./buildFaturaAciklamasi";
 import type {
   BeyannameDocCheckItem,
   BeyannameFormFields,
@@ -335,7 +339,10 @@ export function toDocCheckItems(docs: UploadedDocument[]): BeyannameDocCheckItem
   });
 }
 
-/** Seçili fatura dosyasının 1/2/3 alanlarına yazılacak overlay değerleri. */
+/**
+ * Seçili faturanın 1/2/3 alanları — o dosyada bulunanlar yazılır, yoksa boş.
+ * Açıklama: ham not dökümü değil, buildFaturaAciklamasi şablonu.
+ */
 export function invoiceSummaryToFieldOverlay(
   summary: NonNullable<UploadedDocument["invoiceSummary"]>
 ): Record<string, string> {
@@ -354,13 +361,6 @@ export function invoiceSummaryToFieldOverlay(
   };
   const formatKgLocal = (value?: number): string =>
     value == null ? "" : value.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-  const notes = (summary.invoiceNotes ?? []).map((n) => String(n).trim()).filter(Boolean);
-  const kapParts: string[] = [];
-  if (summary.totalPackage != null) kapParts.push(`TOPLAM ${summary.totalPackage} KAP`);
-  if (summary.grossKg != null) kapParts.push(`BRÜT KG: ${formatKgLocal(summary.grossKg)}`);
-  if (summary.netKg != null) kapParts.push(`NET KG: ${formatKgLocal(summary.netKg)}`);
-  const aciklama = [...notes, kapParts.join(" · ")].filter(Boolean).join("\n");
 
   const transport = summary.transportMode
     ? transportLabel(summary.transportMode)
@@ -381,7 +381,7 @@ export function invoiceSummaryToFieldOverlay(
     "Kap Cinsi": summary.packageType ?? "",
     "Brüt Kilo": formatKgLocal(summary.grossKg),
     "Net Kilo": formatKgLocal(summary.netKg),
-    "Açıklama / Not Alanı": aciklama,
+    "Açıklama / Not Alanı": buildFaturaAciklamasiFromSummary(summary),
   };
 }
 

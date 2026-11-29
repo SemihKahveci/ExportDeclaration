@@ -69,4 +69,73 @@ assert.equal(pdfSparse?.currency, "EUR");
 assert.equal(pdfSparse?.deliveryTerm, "DAP");
 assert.equal(pdfSparse?.lineCount, 4);
 
+// PDF nested boş olsa da fieldCandidates / audit doluysa summary dolar
+const pdfFromCandidates = buildInvoiceSummary(
+  {
+    candidateExtraction: {
+      segments: [{
+        data: {
+          header: { currency: null },
+          parties: {},
+          packageInfo: {},
+          trade: { deliveryTerm: "FCA" },
+          transport: { mode: "Karayolu" },
+          goodsLines: [{ lineNo: 1 }, { lineNo: 2 }],
+          fieldCandidates: {
+            version: "1",
+            fields: {
+              invoiceNo: [{ value: "TR1.2", confidence: 1, extractor: "invoice-qwen-vision-v1" }],
+              "parties.buyer.name": [{
+                value: "EXP ORELEC ELECTRICALS AND INVESMENT OOD",
+                confidence: 0.96,
+                extractor: "invoice-header-party-generic-v7",
+              }],
+              totalAmount: [{ value: 3984.92, confidence: 0.98, extractor: "invoice-qwen-vision-v1" }],
+              currency: [{ value: "EUR", confidence: 0.99, extractor: "invoice-qwen-vision-v1" }],
+              grossWeight: [{ value: 58, confidence: 1, extractor: "invoice-qwen-vision-v1" }],
+              netWeight: [{ value: 48, confidence: 1, extractor: "invoice-qwen-vision-v1" }],
+              totalPackage: [{ value: 1, confidence: 0.98, extractor: "invoice-shipment-generic-v2" }],
+              packageType: [{ value: "Bin", confidence: 0.96, extractor: "invoice-shipment-generic-v2" }],
+              invoiceDate: [{ value: "2026-10-01", confidence: 0.99, extractor: "invoice-qwen-vision-v1" }],
+              "parties.seller.name": [{
+                value: "Vekmar Elektrik",
+                confidence: 1,
+                extractor: "invoice-qwen-vision-v1",
+              }],
+              "parties.seller.taxNo": [{
+                value: "9240241537",
+                confidence: 0.99,
+                extractor: "invoice-header-party-generic-v7",
+              }],
+            },
+          },
+          genericCandidateAudit: {
+            headerPartyCandidates: {
+              fields: {
+                "header.invoiceNo": [{
+                  value: "VED2026000000275",
+                  confidence: 0.99,
+                  extractor: "invoice-header-party-generic-v7",
+                }],
+              },
+            },
+          },
+        },
+      }],
+    },
+  },
+  "INVOICE",
+  "VED2026000000275.pdf"
+);
+assert.equal(pdfFromCandidates?.invoiceNo, "VED2026000000275");
+assert.equal(pdfFromCandidates?.buyerName, "EXP ORELEC ELECTRICALS AND INVESMENT OOD");
+assert.equal(pdfFromCandidates?.totalAmount, 3984.92);
+assert.equal(pdfFromCandidates?.grossKg, 58);
+assert.equal(pdfFromCandidates?.netKg, 48);
+assert.equal(pdfFromCandidates?.totalPackage, 1);
+assert.equal(pdfFromCandidates?.packageType, "Bin");
+assert.equal(pdfFromCandidates?.sellerTaxId, "9240241537");
+assert.equal(pdfFromCandidates?.currency, "EUR");
+assert.equal(pdfFromCandidates?.deliveryTerm, "FCA");
+
 console.log("invoiceSummary.test.ts OK");

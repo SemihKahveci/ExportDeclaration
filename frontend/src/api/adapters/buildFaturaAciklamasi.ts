@@ -30,17 +30,14 @@ export function withDenSuffix(unvan: string): string {
   return `${name}'DEN`;
 }
 
-/** Örnek: "4. SATIRDAKİ ÜRÜNLER ÖRNEK PLASTİK SAN. A.Ş.'DEN TEDARİK EDİLMİŞTİR. VERGİ NO: 1111111111" */
-export function buildTedarikLine(lineNos: number[], unvan: string, vergiNo: string): string {
-  const nums = [...new Set(lineNos.filter((n) => Number.isFinite(n) && n > 0))].sort((a, b) => a - b);
-  const satir = nums.length === 0
-    ? 'SATIRDAKİ ÜRÜNLER'
-    : nums.length === 1
-      ? `${nums[0]}. SATIRDAKİ ÜRÜNLER`
-      : `${nums.join('.')}. SATIRDAKİ ÜRÜNLER`;
+/**
+ * HTML şablon: satır numarası sabit "4." — kalem sayısından bağımsız.
+ * Örnek: "4. SATIRDAKİ ÜRÜNLER …'DEN TEDARİK EDİLMİŞTİR. VERGİ NO: …"
+ */
+export function buildTedarikLine(_lineNos: number[], unvan: string, vergiNo: string): string {
   const name = withDenSuffix(unvan);
   const vkn = vergiNo.replace(/\D/g, '');
-  const parts = [satir];
+  const parts = ['4. SATIRDAKİ ÜRÜNLER'];
   if (name) parts.push(`${name} TEDARİK EDİLMİŞTİR.`);
   else parts.push('TEDARİK EDİLMİŞTİR.');
   if (vkn) parts.push(`VERGİ NO: ${vkn}`);
@@ -140,9 +137,55 @@ export function isTotalsOnlyAciklama(text: string): boolean {
   return /^TOPLAM\s+.+(KAP|BR[UÜ]T|NET)/i.test(t) && !t.includes('\n');
 }
 
+/** Seçili fatura özetinden aynı şablon (ham fatura notu dökümü yok). */
+export function buildFaturaAciklamasiFromSummary(summary: {
+  sellerName?: string;
+  sellerTaxId?: string;
+  totalPackage?: number;
+  grossKg?: number;
+  netKg?: number;
+  lineCount?: number;
+  invoiceNotes?: string[];
+}): string {
+  const notesText = (summary.invoiceNotes ?? [])
+    .map((item) => String(item ?? '').replace(/-{4,}/g, ' ').replace(/\s+/g, ' ').trim())
+    .filter(Boolean)
+    .join(' | ');
+  const lines: string[] = [];
+  const sellerUnvan = String(summary.sellerName ?? '').trim();
+  const sellerVkn = String(summary.sellerTaxId ?? '').replace(/\D/g, '');
+  const lineNos = summary.lineCount && summary.lineCount > 0
+    ? Array.from({ length: summary.lineCount }, (_, i) => i + 1)
+    : [];
+
+  const tedarikHits = extractTedarikHits(notesText);
+  for (const hit of tedarikHits) {
+    const unvan = hit.unvan || sellerUnvan;
+    const vkn = hit.vergiNo || sellerVkn;
+    const nos = hit.lineNos.length ? hit.lineNos : lineNos;
+    if (!unvan && !vkn) continue;
+    lines.push(buildTedarikLine(nos, unvan, vkn));
+  }
+  if (!lines.length && (sellerUnvan || sellerVkn)) {
+    lines.push(buildTedarikLine(lineNos, sellerUnvan, sellerVkn));
+  }
+
+  let totals = buildKapKgLine({
+    totalPackage: summary.totalPackage,
+    grossKg: summary.grossKg,
+    netKg: summary.netKg,
+  });
+  if (!totals && notesText) {
+    totals = resolveKapKg({ packageInfo: {} } as NormalizedDeclaration, notesText);
+  }
+  if (totals) lines.push(totals);
+
+  return lines.join('\n');
+}
+
 /**
  * Yazım “Fatura açıklaması” — örnek HTML cümle şekli ve sırası:
- * 1) N. SATIRDAKİ ÜRÜNLER …'DEN TEDARİK EDİLMİŞTİR. VERGİ NO: …
+ * 1) 4. SATIRDAKİ ÜRÜNLER …'DEN TEDARİK EDİLMİŞTİR. VERGİ NO: …
  * 2) TOPLAM N KAP · BRÜT KG: … · NET KG: …
  */
 export function buildFaturaAciklamasi(norm: NormalizedDeclaration): string {

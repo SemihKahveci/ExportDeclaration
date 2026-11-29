@@ -21,7 +21,7 @@ import {
 import { parseTrNumber } from '../../utils/parseTrNumber';
 import './exportYazim.css';
 
-/** Bölüm 1–3: seçili faturaya göre değişir. Bölüm 4 kalemler etkilenmez. */
+/** Bölüm 1–3: seçili faturaya göre. Bölüm 4 kalemler ortak (değişmez). */
 const INVOICE_VIEW_KEYS = [
   'Döviz Cinsi',
   'Gönderici / İhracatçı Ünvanı',
@@ -332,9 +332,12 @@ export default function ExportWritingPanel({
       setSelectedDocId(null);
       return;
     }
-    setSelectedDocId((prev) => (
-      prev && invoiceDocs.some((doc) => doc.id === prev) ? prev : invoiceDocs[0]!.id
-    ));
+    setSelectedDocId((prev) => {
+      if (prev && invoiceDocs.some((doc) => doc.id === prev)) return prev;
+      // XML genelde daha dolu; varsayılan olarak onu seç.
+      const preferXml = invoiceDocs.find((doc) => doc.kind === 'xml');
+      return (preferXml ?? invoiceDocs[0])!.id;
+    });
   }, [record.id, invoiceDocs]);
 
   const selectedDoc = invoiceDocs.find((doc) => doc.id === selectedDocId) ?? null;
@@ -345,11 +348,15 @@ export default function ExportWritingPanel({
 
   const viewValues = useMemo(() => {
     if (!selectedOverlay) return fieldValues;
-    return {
-      ...fieldValues,
-      ...selectedOverlay,
-      ...(selectedDocId ? (docEdits[selectedDocId] ?? {}) : {}),
-    };
+    // Seçili faturanın 1/2/3 alanları (boş dahil); kalemler fieldValues/lineItems'tan gelir.
+    const next: Record<string, string> = { ...fieldValues };
+    for (const key of INVOICE_VIEW_KEYS) {
+      if (Object.prototype.hasOwnProperty.call(selectedOverlay, key)) {
+        next[key] = selectedOverlay[key] ?? '';
+      }
+    }
+    const edits = selectedDocId ? (docEdits[selectedDocId] ?? {}) : {};
+    return { ...next, ...edits };
   }, [fieldValues, selectedOverlay, selectedDocId, docEdits]);
 
   function viewField(key: string): string {
@@ -446,11 +453,18 @@ export default function ExportWritingPanel({
   }
 
   const displayDoviz = viewField('Döviz Cinsi') || doviz;
-  const displayGonderen = selectedOverlay
-    ? (viewField('Gönderici / İhracatçı Ünvanı') || gonderenQ)
+  // Seçili faturadaki unvan + varsa Evrim kodu (2185 – …).
+  const invoiceGonderen = selectedOverlay
+    ? fv(viewValues, 'Gönderici / İhracatçı Ünvanı')
+    : '';
+  const invoiceAlici = selectedOverlay
+    ? fv(viewValues, 'Alıcı / İthalatçı Ünvanı')
+    : '';
+  const displayGonderen = invoiceGonderen
+    ? (partyLabel(gonderenNo, invoiceGonderen) || invoiceGonderen)
     : gonderenQ;
-  const displayAlici = selectedOverlay
-    ? (viewField('Alıcı / İthalatçı Ünvanı') || aliciQ)
+  const displayAlici = invoiceAlici
+    ? (partyLabel(aliciNo, invoiceAlici) || invoiceAlici)
     : aliciQ;
   const parsedDoviz = fv(fieldValues, 'Döviz Cinsi');
   const dovizChanged = Boolean(touched['Döviz Cinsi']) && Boolean(displayDoviz) && Boolean(parsedDoviz) && displayDoviz !== parsedDoviz;
@@ -599,7 +613,7 @@ export default function ExportWritingPanel({
               <h3 id="ey-b2"><span className="ey-adim tamam">2</span>Fatura bilgileri</h3>
               <p className="ey-sub">
                 {invoiceDocs.length > 1
-                  ? 'Bilgisini görmek istediğiniz faturayı seçin · 1, 2 ve 3 seçili faturaya göre değişir · kalemler tüm faturaları gösterir'
+                  ? 'Faturayı seçin · 1 / 2 / 3 o faturanın parse bilgisini gösterir · açıklama şablonla doldurulur · kalemler tüm faturaları gösterir'
                   : 'Faturada ne yazıyorsa o gelir · alanlar elle değiştirilebilir, değişen alan turuncu görünür'}
               </p>
             </div>
@@ -609,19 +623,23 @@ export default function ExportWritingPanel({
               <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 7, marginBottom: 10.5 }}>
                 {invoiceDocs.map((doc) => {
                   const isXml = doc.kind === 'xml' || /xml/i.test(doc.name) || /\.xml$/i.test(doc.note);
+                  const kindLabel = isXml ? 'XML' : 'PDF';
                   const selected = doc.id === selectedDocId;
-                  const lineHint = doc.invoiceSummary?.lineCount != null
+                  const kalemHint = doc.invoiceSummary?.lineCount != null
                     ? `${doc.invoiceSummary.lineCount} kalem`
-                    : (doc.invoiceSummary?.invoiceNo || (isXml ? 'XML fatura' : 'PDF fatura'));
+                    : null;
+                  const fileHint = doc.note || doc.name || '';
+                  const lineHint = [kindLabel, kalemHint].filter(Boolean).join(' · ');
                   const title = doc.invoiceSummary?.invoiceNo
-                    || doc.note
-                    || doc.name;
+                    || fileHint
+                    || kindLabel;
                   return (
                     <button
                       key={doc.id}
                       type="button"
-                      className={`ey-dosya${selected ? ' on' : ''}`}
+                      className={`ey-dosya${selected ? ' on' : ''}${isXml ? ' ey-dosya-xml' : ' ey-dosya-pdf'}`}
                       aria-pressed={selected}
+                      aria-label={`${title} ${kindLabel} fatura${selected ? ' Seçili' : ''}`}
                       onClick={() => setSelectedDocId(doc.id)}
                     >
                       <FileText size={16} style={{ color: 'var(--accent)', marginTop: 1, flex: 'none' }} />
@@ -629,9 +647,10 @@ export default function ExportWritingPanel({
                         <span className="ey-mono" style={{ display: 'block', fontSize: 13, fontWeight: 600, color: 'var(--text-strong)' }}>{title}</span>
                         <span style={{ display: 'block', fontSize: 11.5, color: 'var(--muted)', marginTop: 2 }}>{lineHint}</span>
                       </span>
-                      {selected
-                        ? <span className="ey-bdg ey-b-ok"><i />Seçili</span>
-                        : <span className="ey-bdg ey-b-acc">{isXml ? 'XML' : 'PDF'}</span>}
+                      <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4, flex: 'none' }}>
+                        <span className={`ey-bdg ${isXml ? 'ey-b-blue' : 'ey-b-acc'}`}>{kindLabel}</span>
+                        {selected ? <span className="ey-bdg ey-b-ok"><i />Seçili</span> : null}
+                      </span>
                     </button>
                   );
                 })}

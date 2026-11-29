@@ -67,6 +67,82 @@ function unwrapExtracted(raw: unknown): Record<string, unknown> | null {
   );
 }
 
+/** fieldCandidates / genericCandidateAudit içinden en iyi aday değeri. */
+function bestCandidateValue(
+  fields: Record<string, unknown> | null,
+  keys: string[]
+): unknown {
+  if (!fields) return undefined;
+  let best: { value: unknown; confidence: number } | null = null;
+  for (const key of keys) {
+    const list = fields[key];
+    if (!Array.isArray(list)) continue;
+    for (const item of list) {
+      const row = asRecord(item);
+      if (!row || row.value == null || row.value === "") continue;
+      const confidence = typeof row.confidence === "number" ? row.confidence : 0;
+      if (!best || confidence > best.confidence) {
+        best = { value: row.value, confidence };
+      }
+    }
+  }
+  return best?.value;
+}
+
+function candidateFieldsFromData(data: Record<string, unknown> | null): Record<string, unknown> | null {
+  if (!data) return null;
+  const merged: Record<string, unknown> = {};
+  const fc = asRecord(data.fieldCandidates);
+  const fcFields = fc ? asRecord(fc.fields) : null;
+  if (fcFields) Object.assign(merged, fcFields);
+
+  const audit = asRecord(data.genericCandidateAudit);
+  if (audit) {
+    for (const bagName of [
+      "shipmentCandidates",
+      "headerPartyCandidates",
+      "commercialTermsCandidates",
+    ]) {
+      const bag = asRecord(audit[bagName]);
+      const bagFields = bag ? asRecord(bag.fields) : null;
+      if (!bagFields) continue;
+      for (const [key, list] of Object.entries(bagFields)) {
+        if (merged[key] == null) merged[key] = list;
+      }
+    }
+  }
+  return Object.keys(merged).length ? merged : null;
+}
+
+function pickText(
+  primary: string | undefined,
+  fields: Record<string, unknown> | null,
+  keys: string[]
+): string | undefined {
+  return primary ?? text(bestCandidateValue(fields, keys));
+}
+
+function pickNum(
+  primary: number | undefined,
+  fields: Record<string, unknown> | null,
+  keys: string[]
+): number | undefined {
+  return primary ?? num(bestCandidateValue(fields, keys));
+}
+
+/** Vision bazen yanlış kısa fatura no üretir; dosya adı (VED…/CLK…) güvenilirken onu tercih et. */
+function resolveInvoiceNo(
+  nested: string | undefined,
+  fromCandidates: string | undefined,
+  fileName?: string
+): string | undefined {
+  const fromFile = invoiceNoFromFileName(fileName);
+  if (nested) return nested;
+  // CLK2026… / VED2026… gibi dosya adları fatura no ile aynıdır
+  if (fromFile && /^[A-Z]{2,}\d{6,}/i.test(fromFile)) return fromFile;
+  return fromCandidates ?? fromFile;
+}
+
 export function isInvoiceDocumentType(type: string | undefined): boolean {
   return Boolean(type && INVOICE_TYPES.has(type));
 }
@@ -89,22 +165,38 @@ export function buildInvoiceSummary(
   const notes = Array.isArray(data?.invoiceNotes)
     ? data!.invoiceNotes.map((item) => String(item ?? "").trim()).filter(Boolean)
     : undefined;
+  const cand = candidateFieldsFromData(data);
+
+  const invoiceNo = resolveInvoiceNo(
+    text(header.invoiceNo),
+    text(bestCandidateValue(cand, ["header.invoiceNo", "invoiceNo"])),
+    fileName
+  );
 
   const summary: InvoiceSummary = {
-    invoiceNo: text(header.invoiceNo) ?? invoiceNoFromFileName(fileName),
-    invoiceDate: text(header.invoiceDate),
-    currency: text(header.currency),
-    totalAmount: num(header.totalAmount),
-    deliveryTerm: text(trade.deliveryTerm),
-    transportMode: text(transport.mode),
-    packageType: text(pkg.packageType),
-    totalPackage: num(pkg.totalPackage),
-    grossKg: num(pkg.grossKg),
-    netKg: num(pkg.netKg),
-    sellerName: text(seller.name),
-    sellerTaxId: text(seller.taxId) ?? text(seller.vkn) ?? text(seller.vatNo),
-    buyerName: text(buyer.name),
-    buyerAddress: text(buyer.address) ?? text(buyer.fullAddress),
+    invoiceNo,
+    invoiceDate: pickText(text(header.invoiceDate), cand, ["header.invoiceDate", "invoiceDate"]),
+    currency: pickText(text(header.currency), cand, ["header.currency", "currency"]),
+    totalAmount: pickNum(num(header.totalAmount), cand, ["header.totalAmount", "totalAmount"]),
+    deliveryTerm: pickText(text(trade.deliveryTerm), cand, ["trade.deliveryTerm", "deliveryTerm"]),
+    transportMode: pickText(text(transport.mode), cand, ["transport.mode", "transportMode"]),
+    packageType: pickText(text(pkg.packageType), cand, ["packageInfo.packageType", "packageType"]),
+    totalPackage: pickNum(num(pkg.totalPackage), cand, ["packageInfo.totalPackage", "totalPackage"]),
+    grossKg: pickNum(num(pkg.grossKg), cand, ["packageInfo.grossKg", "grossKg", "grossWeight"]),
+    netKg: pickNum(num(pkg.netKg), cand, ["packageInfo.netKg", "netKg", "netWeight"]),
+    sellerName: pickText(text(seller.name), cand, ["parties.seller.name", "sellerName"]),
+    sellerTaxId:
+      pickText(
+        text(seller.taxId) ?? text(seller.vkn) ?? text(seller.vatNo) ?? text(seller.taxNo),
+        cand,
+        ["parties.seller.taxNo", "parties.seller.taxId", "sellerTaxId"]
+      ),
+    buyerName: pickText(text(buyer.name), cand, ["parties.buyer.name", "buyerName"]),
+    buyerAddress: pickText(
+      text(buyer.address) ?? text(buyer.fullAddress),
+      cand,
+      ["parties.buyer.address", "buyerAddress"]
+    ),
     invoiceNotes: notes?.length ? notes : undefined,
     lineCount: goods.length || undefined,
   };

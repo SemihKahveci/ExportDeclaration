@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   buildFaturaAciklamasi,
+  buildFaturaAciklamasiFromSummary,
   buildKapKgLine,
   buildTedarikLine,
   extractTedarikHits,
@@ -57,11 +58,26 @@ const fromFirma = buildFaturaAciklamasi({
 });
 assert.equal(
   fromFirma,
-  "1.2. SATIRDAKİ ÜRÜNLER ÇELİKEL ALÜMİNYUM DÖKÜM İMALAT SAN. VE TİC.A.Ş.'DEN TEDARİK EDİLMİŞTİR. VERGİ NO: 2410053479\nTOPLAM 28 KAP · BRÜT KG: 4.088,72 · NET KG: 3.290,9"
+  "4. SATIRDAKİ ÜRÜNLER ÇELİKEL ALÜMİNYUM DÖKÜM İMALAT SAN. VE TİC.A.Ş.'DEN TEDARİK EDİLMİŞTİR. VERGİ NO: 2410053479\nTOPLAM 28 KAP · BRÜT KG: 4.088,72 · NET KG: 3.290,9"
 );
 assert.doesNotMatch(fromFirma, /BANKA/);
+assert.equal(buildTedarikLine([1, 2, 3, 12], 'X A.Ş.', '1111111111').startsWith('4. SATIRDAKİ'), true);
 
 assert.equal(isTotalsOnlyAciklama('TOPLAM 28 KAP - BRÜT KG: 4.088,72 - NET KG: 3.290,9'), true);
 assert.equal(isTotalsOnlyAciklama(fromFirma), false);
+
+const fromSummary = buildFaturaAciklamasiFromSummary({
+  sellerName: 'ÇELİKEL ALÜMİNYUM DÖKÜM İMALAT SAN. VE TİC.A.Ş.',
+  sellerTaxId: '2410053479',
+  totalPackage: 28,
+  grossKg: 4088.72,
+  netKg: 3290.9,
+  lineCount: 4,
+  invoiceNotes: ['ELLİDOKUZ… BANKA : YAPIKREDİ TOPLAM KAP : 28 BRÜT KG : 4.088,72'],
+});
+assert.match(fromSummary, /^4\. SATIRDAKİ ÜRÜNLER/);
+assert.match(fromSummary, /TOPLAM 28 KAP/);
+assert.doesNotMatch(fromSummary, /BANKA/);
+assert.doesNotMatch(fromSummary, /1\.2\.3\.4\. SATIRDAKİ/);
 
 console.log('buildFaturaAciklamasi.test.ts OK');
