@@ -333,7 +333,7 @@ export default function BeyannameOnayPage() {
 
   // ── Detail view ────────────────────────────────────────────────────────────
   return (
-    <div className="px-7 pt-4 pb-4 flex flex-col" style={{ height: '100vh', overflow: 'hidden' }}>
+    <div className="px-7 pt-4 pb-4 flex flex-col h-full min-h-0 overflow-hidden">
       {/* Header */}
       <div className="flex items-start justify-between gap-4 mb-3 shrink-0">
         <div>

@@ -10,12 +10,12 @@ export default function AppShell() {
   if (authLoading) return <div className="min-h-screen bg-paper flex items-center justify-center text-muted text-[13px]">Oturum kontrol ediliyor…</div>;
   if (!isAuthenticated) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   return (
-    <div className="flex min-h-screen bg-paper">
+    <div className="flex h-screen overflow-hidden bg-paper">
       <Sidebar />
-      <div className="flex flex-col flex-1 min-w-0">
+      <div className="flex flex-col flex-1 min-w-0 min-h-0">
         <ImpersonationBanner />
         <Topbar />
-        <main className="flex-1 min-h-0 overflow-auto"><Outlet /></main>
+        <main className="flex-1 min-h-0 overflow-auto flex flex-col"><Outlet /></main>
       </div>
     </div>
   );

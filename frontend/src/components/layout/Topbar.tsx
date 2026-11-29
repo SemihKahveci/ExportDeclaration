@@ -45,8 +45,7 @@ export default function Topbar() {
 
   return (
     <header
-      className="sticky top-0 z-10 flex items-center gap-4 px-6 h-14 border-b border-line"
-      style={{ background: 'rgba(243, 240, 233, 0.88)', backdropFilter: 'blur(10px)' }}
+      className="shrink-0 z-30 flex items-center gap-5 px-6 h-14 border-b border-line bg-paper"
     >
       {/* Breadcrumb */}
       <div className="flex items-center gap-1.5 text-[13px] min-w-0 flex-1">
@@ -60,7 +59,7 @@ export default function Topbar() {
       </div>
 
       {/* Search */}
-      <div className="relative w-56">
+      <div className="relative w-52 shrink-0">
         <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted pointer-events-none" />
         <input
           type="text"
@@ -70,7 +69,7 @@ export default function Topbar() {
       </div>
 
       {/* Right controls */}
-      <div className="flex items-center gap-2 shrink-0">
+      <div className="flex items-center gap-3 shrink-0">
         {/* Role pill */}
         <span className="text-[11px] font-medium px-2.5 py-1 rounded-full bg-accent-tint text-accent border border-accent/20">
           {ROLE_LABELS[role]}
