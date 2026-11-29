@@ -617,6 +617,7 @@ export default function ExportWritingPanel({
             <thead>
               <tr>
                 <th>#</th>
+                <th>Fatura no</th>
                 <th>Ticari tanım</th>
                 <th>Mal kodu</th>
                 <th>GTİP</th>
@@ -647,6 +648,18 @@ export default function ExportWritingPanel({
                 return (
                   <tr key={`${item.lineNo}-${index}`}>
                     <td className="ey-num" style={{ color: 'var(--muted)' }}>{item.lineNo || index + 1}</td>
+                    <td>
+                      <TipWrap text={item.faturaNo ?? ''} minLen={14}>
+                        <input
+                          disabled={locked}
+                          className="ey-ed ey-mono"
+                          style={{ width: 118 }}
+                          value={item.faturaNo ?? ''}
+                          onChange={(e) => onLineChange(index, { faturaNo: e.target.value })}
+                          onBlur={onLineBlur}
+                        />
+                      </TipWrap>
+                    </td>
                     <td>
                       <TipWrap text={item.ticariTanim ?? item.description ?? ''} minLen={18}>
                         <input
@@ -808,7 +821,7 @@ export default function ExportWritingPanel({
             </tbody>
             <tfoot>
               <tr>
-                <td colSpan={7}>{filtre === 'sorun' ? 'Seçim gereken kalemler' : 'Toplam'}</td>
+                <td colSpan={8}>{filtre === 'sorun' ? 'Seçim gereken kalemler' : 'Toplam'}</td>
                 <td className="r ey-num">
                   {kalemToplam.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {faturaCurrency}
                 </td>
