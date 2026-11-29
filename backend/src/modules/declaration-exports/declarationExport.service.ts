@@ -93,14 +93,21 @@ export async function exportDeclarationWorkbook(
     return { ready: false, issues: contract.readiness.issues };
   }
 
-  const senderEvrimId = lookupEvrimFirmaNoByVkn(
-    normalized.parties?.seller?.taxNo,
-    normalized.parties?.seller?.name
-  );
+  // Yazımda seçilen Evrim ID > VKN lookup (müşteriye özel K/W kuralı buna bağlanır).
+  const draftFields = (normalized.evrimHeader as { draftFields?: Record<string, unknown> } | undefined)?.draftFields;
+  const draftGonderen = Number(draftFields?.["Gönderici Evrim No"]);
+  const senderEvrimId =
+    Number.isFinite(draftGonderen) && draftGonderen > 0
+      ? draftGonderen
+      : lookupEvrimFirmaNoByVkn(
+          normalized.parties?.seller?.taxNo,
+          normalized.parties?.seller?.name
+        );
+  // Yazım formu transport.mode (Karayolu) veya dosya operation (karayolu) — resolve normalize eder.
   const kapAmbalaj = await resolveKapAmbalajForExport({
     companyId,
     gonderenNo: senderEvrimId,
-    tasimaSekli: declaration.operation?.transportMode ?? normalized.transport?.mode,
+    tasimaSekli: normalized.transport?.mode ?? declaration.operation?.transportMode,
   });
   const workbook = buildDeclarationWorkbook(normalized, contract, {
     senderEvrimId,

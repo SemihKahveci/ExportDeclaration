@@ -228,14 +228,37 @@ export async function deleteMusteriKural(
   return getIhracatExcelAyar(companyId);
 }
 
+/**
+ * Dosya `operation.transportMode` = karayolu/denizyolu/havayolu;
+ * Ayarlar ve yazım formu = Karayolu/… — ikisini de aynı anahtara indirger.
+ */
+export function normalizeTasimaSekli(value: string | null | undefined): TasimaSekli | null {
+  const raw = String(value ?? "").trim();
+  if (!raw) return null;
+  if ((TASIMA_SEKILLERI as readonly string[]).includes(raw)) return raw as TasimaSekli;
+  const folded = raw
+    .toLocaleLowerCase("tr-TR")
+    .replace(/ı/g, "i")
+    .replace(/ğ/g, "g")
+    .replace(/ü/g, "u")
+    .replace(/ş/g, "s")
+    .replace(/ö/g, "o")
+    .replace(/ç/g, "c")
+    .replace(/\s+/g, "");
+  if (folded.startsWith("kara") || folded === "road" || folded === "3") return "Karayolu";
+  if (folded.startsWith("deniz") || folded === "sea" || folded === "1") return "Denizyolu";
+  if (folded.startsWith("hava") || folded === "air" || folded === "4") return "Havayolu";
+  return null;
+}
+
 /** Beyanname indirirken K/W için öncelik: müşteri kuralı → genel kural. */
 export async function resolveKapAmbalajForExport(params: {
   companyId: mongoose.Types.ObjectId;
   gonderenNo?: number | null;
   tasimaSekli?: string | null;
 }): Promise<ResolvedKapAmbalaj> {
-  const mode = String(params.tasimaSekli ?? "").trim() as TasimaSekli;
-  if (!(TASIMA_SEKILLERI as readonly string[]).includes(mode)) {
+  const mode = normalizeTasimaSekli(params.tasimaSekli);
+  if (!mode) {
     return {
       kapKaynak: "fatura",
       kapSabit: "",

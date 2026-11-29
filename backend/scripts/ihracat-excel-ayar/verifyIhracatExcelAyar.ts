@@ -67,6 +67,16 @@ async function main() {
     assert.equal(resolvedMusteri.kapSabit, "BX");
     assert.equal(resolvedMusteri.ambalaj, "CUST");
 
+    // Dosya meta karayolu (küçük harf) — Ayarlar Karayolu ile eşleşmeli
+    const resolvedMusteriLower = await resolveKapAmbalajForExport({
+      companyId,
+      gonderenNo: 3206,
+      tasimaSekli: "karayolu",
+    });
+    assert.equal(resolvedMusteriLower.source, "musteri");
+    assert.equal(resolvedMusteriLower.kapSabit, "BX");
+    assert.equal(resolvedMusteriLower.ambalaj, "CUST");
+
     const resolvedGenel = await resolveKapAmbalajForExport({
       companyId,
       gonderenNo: 3206,
@@ -74,6 +84,14 @@ async function main() {
     });
     assert.equal(resolvedGenel.source, "genel");
     assert.equal(resolvedGenel.kapSabit, "BI");
+
+    const resolvedGenelAir = await resolveKapAmbalajForExport({
+      companyId,
+      gonderenNo: 999999,
+      tasimaSekli: "havayolu",
+    });
+    assert.equal(resolvedGenelAir.source, "genel");
+    assert.equal(resolvedGenelAir.ambalaj, "AIR");
 
     const resolvedNone = await resolveKapAmbalajForExport({
       companyId,
