@@ -8,55 +8,12 @@ import {
   updateDocumentRule,
   type CreateDocumentRulePayload,
 } from '../api/documentRuleApi';
-import { delay } from './utils';
-
-const MOCK: Rule[] = [
-  {
-    id: 'rule-001',
-    name: 'Tekstil İhracat Kuralı',
-    description: 'GTİP 62 başlayan ürünler için zorunlu evrak seti',
-    conditions: [
-      { field: 'gtip_prefix', operator: 'starts_with', value: '62' },
-      { field: 'ihracat_tipi', operator: 'equals', value: 'ihracat' },
-    ],
-    requiredDocuments: ['Fatura', 'Paketleme Listesi', 'A.TR Dolaşım Belgesi'],
-    active: true,
-    createdAt: '2024-01-15T00:00:00Z',
-  },
-  {
-    id: 'rule-002',
-    name: 'Gıda Ürünleri Kuralı',
-    description: 'Gıda maddesi içeren gönderiler için sağlık sertifikası zorunludur',
-    conditions: [
-      { field: 'gtip_prefix', operator: 'starts_with', value: '09' },
-      { field: 'rejim', operator: 'equals', value: '10' },
-    ],
-    requiredDocuments: ['Fatura', 'Sağlık Sertifikası', 'Menşe Şahadetnamesi'],
-    active: true,
-    createdAt: '2024-02-01T00:00:00Z',
-  },
-  {
-    id: 'rule-003',
-    name: 'Makine & Ekipman Kuralı',
-    description: 'BIT ürünleri için teknik doküman gerektirir',
-    conditions: [
-      { field: 'gtip_prefix', operator: 'starts_with', value: '84' },
-      { field: 'kiymet', operator: 'greater_than', value: '5000' },
-    ],
-    requiredDocuments: ['Fatura', 'Teknik Doküman', 'CE Sertifikası'],
-    active: false,
-    createdAt: '2024-03-10T00:00:00Z',
-  },
-];
-
 export const rulesService = {
   list: async (): Promise<Rule[]> => {
-    await delay(100);
-    return [...MOCK];
+    return [];
   },
-  get: async (id: string): Promise<Rule | null> => {
-    await delay(60);
-    return MOCK.find((r) => r.id === id) ?? null;
+  get: async (_id: string): Promise<Rule | null> => {
+    return null;
   },
 };
 

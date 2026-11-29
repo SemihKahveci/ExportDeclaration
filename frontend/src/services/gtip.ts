@@ -18,7 +18,6 @@ import {
   type MaterialRecordImportResult,
 } from '../api/materialRecordApi';
 import { customersService } from './customers';
-import { delay } from './utils';
 
 function parseCityFromMeta(meta?: string): string {
   if (!meta) return '—';
@@ -49,165 +48,6 @@ export function hasDuplicateMaterialNo(
   );
 }
 
-const GTIP_ENTRIES: GtipEntry[] = [
-  {
-    code: '6203.42.31',
-    description: 'Erkek pantolonu, pamuklu, çalışma giysisi',
-    unit: 'adet',
-    taxRate: 12,
-    notes: 'Tekstil ürünleri, GTİP tarife pozisyonu',
-  },
-  {
-    code: '8471.30.00',
-    description: 'Taşınabilir otomatik bilgi işlem makineleri',
-    unit: 'adet',
-    taxRate: 0,
-    notes: 'BIT ürünleri muafiyeti uygulanır',
-  },
-  {
-    code: '2710.12.25',
-    description: 'Kurşunsuz benzin, oktan sayısı 95 ve üzeri',
-    unit: 'litre',
-    taxRate: 8,
-  },
-  {
-    code: '0901.21.00',
-    description: 'Kavranmış kahve, kafeinsiz olmayan',
-    unit: 'kg',
-    taxRate: 10,
-  },
-  {
-    code: '7204.10.00',
-    description: 'Dökme demir atıkları ve hurdaları',
-    unit: 'kg',
-    taxRate: 0,
-  },
-];
-
-// ─── GTİP Hazırlık – declaration GTİP control data ───────────────────────────
-
-const GTIP_DECLARATIONS: GtipDeclaration[] = [
-  {
-    id: 'gd-001',
-    ref: 'EXP-4592',
-    customer: 'Arçelik Global A.Ş.',
-    itemCount: 3,
-    statusLabel: 'Uyumsuz kayıt var',
-    statusVariant: 'urgent',
-    items: [
-      {
-        lineNo: '1',
-        materialNo: 'MLZ-100517',
-        materialDesc: 'Çamaşır mak. tahrik motoru',
-        systemGtip: '8501.40.00.00.11',
-        customerGtip: '8501.40.00.00.11',
-        compliance: 'Uyumlu',
-        note: 'Sistem ve müşteri GTİP\'i aynı',
-      },
-      {
-        lineNo: '2',
-        materialNo: 'MLZ-100701',
-        materialDesc: 'Elektronik kontrol kartı',
-        systemGtip: '8537.10.91.00.00',
-        customerGtip: '8537.10.99.00.00',
-        compliance: 'Uyumsuz',
-        note: 'Malzeme tanımı sistem GTİP\'i ile farklı',
-      },
-      {
-        lineNo: '3',
-        materialNo: 'MLZ-100633',
-        materialDesc: 'Buzdolabı kapı contası',
-        systemGtip: '3926.90.97.90.18',
-        customerGtip: 'Boş',
-        compliance: 'Eksik',
-        note: 'Müşteri faturada GTİP yazmamış',
-      },
-    ],
-  },
-  {
-    id: 'gd-002',
-    ref: 'EXP-4601',
-    customer: 'Ford Otosan',
-    itemCount: 2,
-    statusLabel: 'Tamamı uyumlu',
-    statusVariant: 'ok',
-    items: [
-      {
-        lineNo: '1',
-        materialNo: 'MLZ-200118',
-        materialDesc: 'Metal bağlantı aparatı',
-        systemGtip: '7326.90.98.00.00',
-        customerGtip: '7326.90.98.00.00',
-        compliance: 'Uyumlu',
-        note: 'Kontrol başarılı',
-      },
-      {
-        lineNo: '2',
-        materialNo: 'MLZ-200450',
-        materialDesc: 'Plastik trim parçası',
-        systemGtip: '3926.90.97.90.18',
-        customerGtip: '3926.90.97.90.18',
-        compliance: 'Uyumlu',
-        note: 'Kontrol başarılı',
-      },
-    ],
-  },
-  {
-    id: 'gd-003',
-    ref: 'EXP-4615',
-    customer: 'Vestel Ticaret',
-    itemCount: 4,
-    statusLabel: 'Eksik GTİP var',
-    statusVariant: 'warn',
-    items: [
-      {
-        lineNo: '1',
-        materialNo: 'MLZ-300112',
-        materialDesc: 'Tekstil aksesuarı',
-        systemGtip: '5807.10.10.00.00',
-        customerGtip: '5807.10.10.00.00',
-        compliance: 'Uyumlu',
-        note: 'Kontrol başarılı',
-      },
-      {
-        lineNo: '2',
-        materialNo: 'MLZ-300145',
-        materialDesc: 'Etiket baskılı kumaş',
-        systemGtip: '5807.10.90.00.00',
-        customerGtip: 'Boş',
-        compliance: 'Eksik',
-        note: 'GTİP bilgisi faturada yok',
-      },
-      {
-        lineNo: '3',
-        materialNo: 'MLZ-300178',
-        materialDesc: 'Ambalaj kartonu',
-        systemGtip: '4819.10.00.00.00',
-        customerGtip: '4819.10.00.00.00',
-        compliance: 'Uyumlu',
-        note: 'Kontrol başarılı',
-      },
-      {
-        lineNo: '4',
-        materialNo: 'MLZ-300201',
-        materialDesc: 'Plastik askı',
-        systemGtip: '3926.90.97.90.18',
-        customerGtip: 'Boş',
-        compliance: 'Eksik',
-        note: 'GTİP bilgisi faturada yok',
-      },
-    ],
-  },
-];
-
-const GTIP_PAGE_STATS: GtipPageStats = {
-  pendingRequests:     18,
-  declarationControl:  9,
-  queryRequests:       6,
-  missingGtip:         4,
-  mismatchedRecords:   3,
-};
-
 // ─── Müşteri GTİP Sorgulama ───────────────────────────────────────────────────
 
 export interface CustomerGtipRequest {
@@ -219,16 +59,12 @@ export interface CustomerGtipRequest {
   createdAt: string;
 }
 
-const CUSTOMER_GTIP_REQUESTS: CustomerGtipRequest[] = [];
-
 export const gtipService = {
   list: async (): Promise<GtipEntry[]> => {
-    await delay(100);
-    return [...GTIP_ENTRIES];
+    return [];
   },
-  get: async (code: string): Promise<GtipEntry | null> => {
-    await delay(60);
-    return GTIP_ENTRIES.find((g) => g.code === code) ?? null;
+  get: async (_code: string): Promise<GtipEntry | null> => {
+    return null;
   },
   getCustomers: async (): Promise<MaterialCustomer[]> => {
     const [customers, counts] = await Promise.all([
@@ -287,19 +123,13 @@ export const gtipService = {
     return importMaterialRecordsExcel(customerId, file);
   },
   getGtipDeclarations: async (): Promise<GtipDeclaration[]> => {
-    await delay(80);
-    return GTIP_DECLARATIONS.map((d) => ({
-      ...d,
-      items: d.items.map((i) => ({ ...i })),
-    }));
+    return [];
   },
   getInitialQueryResults: async (): Promise<GtipQueryResult[]> => {
-    await delay(80);
     return [];
   },
   getCustomerQueryRequests: async (): Promise<CustomerGtipRequest[]> => {
-    await delay(80);
-    return CUSTOMER_GTIP_REQUESTS.map((r) => ({ ...r }));
+    return [];
   },
   getCustomerQueryResults: async (): Promise<GtipQueryResult[]> => {
     const stored = await getStoredGtipQuery();
@@ -363,7 +193,12 @@ export const gtipService = {
     };
   },
   getPageStats: async (): Promise<GtipPageStats> => {
-    await delay(60);
-    return { ...GTIP_PAGE_STATS };
+    return {
+      pendingRequests: 0,
+      declarationControl: 0,
+      queryRequests: 0,
+      missingGtip: 0,
+      mismatchedRecords: 0,
+    };
   },
 };

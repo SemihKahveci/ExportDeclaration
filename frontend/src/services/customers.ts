@@ -33,17 +33,7 @@ import {
   updateMail,
   updateNotificationRule,
 } from '../api/customerApi';
-import { delay } from './utils';
-
 // ─── Legacy Customer list (used by other screens) ─────────────────────────────
-
-const MOCK_CUSTOMERS: Customer[] = [
-  { id: 'cust-001', name: 'Anadolu Tekstil A.Ş.',    taxId: '1234567890', email: 'ops@anadolutekstil.com.tr',      phone: '+90 212 555 0101', address: 'Bağcılar, İstanbul',      status: 'active'  },
-  { id: 'cust-002', name: 'Marmara Makine Ltd.',      taxId: '9876543210', email: 'ithalat@marmaramakine.com.tr',   phone: '+90 216 555 0202', address: 'Kartal, İstanbul',         status: 'active'  },
-  { id: 'cust-003', name: 'Karadeniz Gıda San.',      taxId: '5678901234', email: 'dis.ticaret@karadenizgida.com.tr', phone: '+90 462 555 0303', address: 'Trabzon',               status: 'active'  },
-  { id: 'cust-004', name: 'Ege Kimya A.Ş.',           taxId: '3456789012', email: 'kimya@egekimya.com.tr',          phone: '+90 232 555 0404', address: 'Bornova, İzmir',          status: 'active'  },
-  { id: 'cust-005', name: 'İstanbul Lojistik Koop.',  taxId: '2345678901', email: 'lojistik@istloj.com.tr',         phone: '+90 212 555 0505', address: 'Zeytinburnu, İstanbul',   status: 'passive' },
-];
 
 function isMongoId(id: string): boolean {
   return /^[a-f\d]{24}$/i.test(id);
@@ -51,12 +41,10 @@ function isMongoId(id: string): boolean {
 
 export const customersService = {
   list: async (): Promise<Customer[]> => {
-    await delay(100);
-    return [...MOCK_CUSTOMERS];
+    return [];
   },
-  get: async (id: string): Promise<Customer | null> => {
-    await delay(60);
-    return MOCK_CUSTOMERS.find((c) => c.id === id) ?? null;
+  get: async (_id: string): Promise<Customer | null> => {
+    return null;
   },
 
   getCustomerList: async (): Promise<CustomerListItem[]> => {
