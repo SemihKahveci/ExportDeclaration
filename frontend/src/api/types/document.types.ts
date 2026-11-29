@@ -154,6 +154,26 @@ export function mergeNormalizedFromApi(raw: unknown): NormalizedDeclaration {
   };
 }
 
+/** listDocuments ile gelen ince fatura özeti (extractedData yok). */
+export interface InvoiceDocumentSummary {
+  invoiceNo?: string;
+  invoiceDate?: string;
+  currency?: string;
+  totalAmount?: number;
+  deliveryTerm?: string;
+  transportMode?: string;
+  packageType?: string;
+  totalPackage?: number;
+  grossKg?: number;
+  netKg?: number;
+  sellerName?: string;
+  sellerTaxId?: string;
+  buyerName?: string;
+  buyerAddress?: string;
+  invoiceNotes?: string[];
+  lineCount?: number;
+}
+
 export interface UploadedDocument {
   _id: string;
   companyId: string;
@@ -164,6 +184,8 @@ export interface UploadedDocument {
   mimeType?: string;
   extractionStatus: ExtractionStatus;
   extractedData?: unknown;
+  /** Fatura PDF/XML için liste cevabında gelir */
+  invoiceSummary?: InvoiceDocumentSummary | null;
   parseErrors?: string[];
   createdAt?: string;
   updatedAt?: string;

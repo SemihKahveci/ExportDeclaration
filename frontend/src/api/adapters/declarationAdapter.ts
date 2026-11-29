@@ -316,12 +316,73 @@ export function toLineItems(norm: NormalizedDeclaration): BeyannameLineItem[] {
 }
 
 export function toDocCheckItems(docs: UploadedDocument[]): BeyannameDocCheckItem[] {
-  return docs.map((doc) => ({
-    id: doc._id,
-    name: DOC_TYPE_LABELS[doc.type] ?? doc.type,
-    status: doc.extractionStatus === "SUCCESS" ? "geldi" : doc.extractionStatus === "FAILED" ? "eksik" : "kosullu",
-    note: doc.fileName ?? doc.extractionStatus
-  }));
+  return docs.map((doc) => {
+    const fileName = doc.fileName ?? "";
+    const kind: BeyannameDocCheckItem["kind"] =
+      doc.type === "E_INVOICE_XML" || /\.xml$/i.test(fileName) || /xml/i.test(doc.mimeType ?? "")
+        ? "xml"
+        : doc.type === "INVOICE" || doc.type === "EXPORT_INVOICE" || /\.pdf$/i.test(fileName)
+          ? "pdf"
+          : "other";
+    return {
+      id: doc._id,
+      name: DOC_TYPE_LABELS[doc.type] ?? doc.type,
+      status: doc.extractionStatus === "SUCCESS" ? "geldi" : doc.extractionStatus === "FAILED" ? "eksik" : "kosullu",
+      note: fileName || doc.extractionStatus,
+      kind,
+      invoiceSummary: doc.invoiceSummary ?? null,
+    };
+  });
+}
+
+/** Seçili fatura dosyasının 1/2/3 alanlarına yazılacak overlay değerleri. */
+export function invoiceSummaryToFieldOverlay(
+  summary: NonNullable<UploadedDocument["invoiceSummary"]>
+): Record<string, string> {
+  const formatDateLocal = (iso?: string): string => {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) {
+      // Zaten TR formatı gelebilir
+      return iso;
+    }
+    return d.toLocaleDateString("tr-TR");
+  };
+  const formatAmountLocal = (amount?: number, currency?: string): string => {
+    if (amount == null) return "";
+    return `${amount.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${currency ? ` ${currency}` : ""}`;
+  };
+  const formatKgLocal = (value?: number): string =>
+    value == null ? "" : value.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  const notes = (summary.invoiceNotes ?? []).map((n) => String(n).trim()).filter(Boolean);
+  const kapParts: string[] = [];
+  if (summary.totalPackage != null) kapParts.push(`TOPLAM ${summary.totalPackage} KAP`);
+  if (summary.grossKg != null) kapParts.push(`BRÜT KG: ${formatKgLocal(summary.grossKg)}`);
+  if (summary.netKg != null) kapParts.push(`NET KG: ${formatKgLocal(summary.netKg)}`);
+  const aciklama = [...notes, kapParts.join(" · ")].filter(Boolean).join("\n");
+
+  const transport = summary.transportMode
+    ? transportLabel(summary.transportMode)
+    : "";
+
+  return {
+    "Döviz Cinsi": summary.currency ?? "",
+    "Gönderici / İhracatçı Ünvanı": summary.sellerName ?? "",
+    "Gönderici VKN": summary.sellerTaxId ?? "",
+    "Alıcı / İthalatçı Ünvanı": summary.buyerName ?? "",
+    "Alıcı / İthalatçı Adresi": summary.buyerAddress ?? "",
+    "Fatura No": summary.invoiceNo ?? "",
+    "Fatura Tarihi": formatDateLocal(summary.invoiceDate),
+    "Toplam Fatura Bedeli": formatAmountLocal(summary.totalAmount, summary.currency),
+    "Teslim Şekli": summary.deliveryTerm ?? "",
+    "Taşıma Şekli": transport,
+    "Kap Adedi": summary.totalPackage != null ? String(summary.totalPackage) : "",
+    "Kap Cinsi": summary.packageType ?? "",
+    "Brüt Kilo": formatKgLocal(summary.grossKg),
+    "Net Kilo": formatKgLocal(summary.netKg),
+    "Açıklama / Not Alanı": aciklama,
+  };
 }
 
 const INVOICE_TYPES = new Set<DocumentType>(["INVOICE", "E_INVOICE_XML", "EXPORT_INVOICE"]);

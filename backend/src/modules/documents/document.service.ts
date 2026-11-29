@@ -68,10 +68,20 @@ export async function listDocuments(companyId: mongoose.Types.ObjectId, declarat
   if (!mongoose.isValidObjectId(declarationId)) throw new HttpError(400, "Geçersiz beyanname id.");
   const dec = (await DeclarationModel.findOne({ _id: declarationId, companyId }).lean().exec()) as LeanDecId | null;
   if (!dec) throw new HttpError(404, "Beyanname bulunamadı.");
-  return UploadedFileModel.find({ companyId, declarationId: dec._id })
-    .select("-extractedData")
+  const { buildInvoiceSummary } = await import("./invoiceSummary.js");
+  const rows = await UploadedFileModel.find({ companyId, declarationId: dec._id })
     .sort({ createdAt: 1 })
     .lean();
+  return rows.map((row) => {
+    const extractedData = (row as { extractedData?: unknown }).extractedData;
+    const type = String((row as { type?: string }).type ?? "");
+    const fileName = String((row as { fileName?: string }).fileName ?? "");
+    const { extractedData: _drop, ...rest } = row as Record<string, unknown>;
+    return {
+      ...rest,
+      invoiceSummary: buildInvoiceSummary(extractedData, type, fileName),
+    };
+  });
 }
 
 export async function listCompanyDocumentSummaries(companyId: mongoose.Types.ObjectId) {

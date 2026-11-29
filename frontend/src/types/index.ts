@@ -495,11 +495,32 @@ export interface BeyannameListeItem {
 
 export type BeyannameStatus = 'taslak' | 'kontrol' | 'tescilli' | 'bekliyor';
 
+export interface BeyannameInvoiceSummary {
+  invoiceNo?: string;
+  invoiceDate?: string;
+  currency?: string;
+  totalAmount?: number;
+  deliveryTerm?: string;
+  transportMode?: string;
+  packageType?: string;
+  totalPackage?: number;
+  grossKg?: number;
+  netKg?: number;
+  sellerName?: string;
+  sellerTaxId?: string;
+  buyerName?: string;
+  buyerAddress?: string;
+  invoiceNotes?: string[];
+  lineCount?: number;
+}
+
 export interface BeyannameDocCheckItem {
   id: string;
   name: string;
   status: 'geldi' | 'eksik' | 'kosullu';
   note: string;
+  kind?: 'xml' | 'pdf' | 'other';
+  invoiceSummary?: BeyannameInvoiceSummary | null;
 }
 
 export interface BeyannameLineItem {

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { FileText } from 'lucide-react';
 import type { BeyannameLineItem, BeyannameRecord } from '../../types';
 import { apiGetJson, apiPostJson } from '../../api/apiClient';
+import { invoiceSummaryToFieldOverlay } from '../../api/adapters/declarationAdapter';
 import SearchableCodeField from '../../components/ui/SearchableCodeField';
 import { applyWeightQuantity } from './writingDraft';
 import { resolveMiktarEdi } from './resolveEvrimMiktar';
@@ -19,6 +20,25 @@ import {
 } from './evrimCodeOptionsCache';
 import { parseTrNumber } from '../../utils/parseTrNumber';
 import './exportYazim.css';
+
+/** Bölüm 1–3: seçili faturaya göre değişir. Bölüm 4 kalemler etkilenmez. */
+const INVOICE_VIEW_KEYS = [
+  'Döviz Cinsi',
+  'Gönderici / İhracatçı Ünvanı',
+  'Gönderici VKN',
+  'Alıcı / İthalatçı Ünvanı',
+  'Alıcı / İthalatçı Adresi',
+  'Fatura No',
+  'Fatura Tarihi',
+  'Toplam Fatura Bedeli',
+  'Teslim Şekli',
+  'Taşıma Şekli',
+  'Kap Adedi',
+  'Kap Cinsi',
+  'Brüt Kilo',
+  'Net Kilo',
+  'Açıklama / Not Alanı',
+] as const;
 
 type GonderenHit = { gonderenNo: number; unvan: string; vergiNo: string; label: string };
 type AliciHit = {
@@ -116,6 +136,8 @@ export default function ExportWritingPanel({
   const [codes, setCodes] = useState<EvrimCodeOptions>(() => peekEvrimCodeOptions());
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [firmaAdByNo, setFirmaAdByNo] = useState<Record<string, string>>({});
+  const [selectedDocId, setSelectedDocId] = useState<string | null>(null);
+  const [docEdits, setDocEdits] = useState<Record<string, Record<string, string>>>({});
   const codesReady = isEvrimCodeOptionsReady(codes);
 
   useEffect(() => {
@@ -251,9 +273,7 @@ export default function ExportWritingPanel({
     return () => { cancelled = true; };
   }, [record.id, gonderenNo, aliciNo]);
 
-  const faturaToplam = parseTrNumber(fv(fieldValues, 'Toplam Fatura Bedeli'));
   const kalemToplam = lineItems.reduce((sum, item) => sum + parseTrNumber(String(item.kiymet ?? '')), 0);
-  const faturaCurrency = doviz || fv(fieldValues, 'Döviz Cinsi') || 'EUR';
   const menseSearchOptions = useMemo(() => toSearchableMenseOptions(codes.mense), [codes.mense]);
   const kapSearchOptions = useMemo(() => toSearchableKapOptions(codes.kap), [codes.kap]);
 
@@ -297,9 +317,54 @@ export default function ExportWritingPanel({
     .map((item, index) => ({ item, index }))
     .filter(({ index }) => filtre === 'tumu' || sorunluIndexes.has(index));
 
-  const invoiceDocs = record.docs.filter((doc) =>
-    /fatura|invoice|xml|pdf/i.test(doc.name) || doc.status === 'geldi'
-  ).slice(0, 4);
+  const invoiceDocs = useMemo(() => {
+    const docs = record.docs.filter((doc) =>
+      doc.kind === 'xml'
+      || doc.kind === 'pdf'
+      || /fatura|invoice|xml|pdf/i.test(doc.name)
+      || /fatura|invoice|\.xml|\.pdf/i.test(doc.note)
+    );
+    return docs.length ? docs : record.docs.filter((doc) => doc.status === 'geldi');
+  }, [record.docs]);
+
+  useEffect(() => {
+    if (invoiceDocs.length === 0) {
+      setSelectedDocId(null);
+      return;
+    }
+    setSelectedDocId((prev) => (
+      prev && invoiceDocs.some((doc) => doc.id === prev) ? prev : invoiceDocs[0]!.id
+    ));
+  }, [record.id, invoiceDocs]);
+
+  const selectedDoc = invoiceDocs.find((doc) => doc.id === selectedDocId) ?? null;
+  const selectedOverlay = useMemo(() => {
+    if (!selectedDoc?.invoiceSummary) return null;
+    return invoiceSummaryToFieldOverlay(selectedDoc.invoiceSummary);
+  }, [selectedDoc]);
+
+  const viewValues = useMemo(() => {
+    if (!selectedOverlay) return fieldValues;
+    return {
+      ...fieldValues,
+      ...selectedOverlay,
+      ...(selectedDocId ? (docEdits[selectedDocId] ?? {}) : {}),
+    };
+  }, [fieldValues, selectedOverlay, selectedDocId, docEdits]);
+
+  function viewField(key: string): string {
+    return viewValues[key] ?? '';
+  }
+
+  function setViewField(key: string, value: string) {
+    if (selectedDocId && (INVOICE_VIEW_KEYS as readonly string[]).includes(key)) {
+      setDocEdits((prev) => ({
+        ...prev,
+        [selectedDocId]: { ...(prev[selectedDocId] ?? {}), [key]: value },
+      }));
+    }
+    onFieldChange(key, value);
+  }
 
   async function searchGonderen(q: string) {
     setGonderenQ(q);
@@ -364,10 +429,10 @@ export default function ExportWritingPanel({
             className={`ey-inp ey-num${opts.mono ? ' ey-mono' : ''}${changed ? ' ey-warn' : ''}`}
             style={opts.suffix ? { paddingRight: 40 } : undefined}
             title={changed ? 'Elle değiştirildi' : undefined}
-            value={fieldValues[key] ?? ''}
+            value={viewField(key)}
             onChange={(e) => {
               markTouched(key);
-              onFieldChange(key, e.target.value);
+              setViewField(key, e.target.value);
             }}
           />
           {opts.suffix ? (
@@ -380,9 +445,19 @@ export default function ExportWritingPanel({
     );
   }
 
+  const displayDoviz = viewField('Döviz Cinsi') || doviz;
+  const displayGonderen = selectedOverlay
+    ? (viewField('Gönderici / İhracatçı Ünvanı') || gonderenQ)
+    : gonderenQ;
+  const displayAlici = selectedOverlay
+    ? (viewField('Alıcı / İthalatçı Ünvanı') || aliciQ)
+    : aliciQ;
   const parsedDoviz = fv(fieldValues, 'Döviz Cinsi');
-  const dovizChanged = Boolean(touched['Döviz Cinsi']) && Boolean(doviz) && Boolean(parsedDoviz) && doviz !== parsedDoviz;
+  const dovizChanged = Boolean(touched['Döviz Cinsi']) && Boolean(displayDoviz) && Boolean(parsedDoviz) && displayDoviz !== parsedDoviz;
   const kalemlerTamam = lineItems.length > 0 && sorunluIndexes.size === 0;
+  const faturaCurrency = displayDoviz || fv(fieldValues, 'Döviz Cinsi') || 'EUR';
+  // Footer karşılaştırması tüm kalemler × birleşik fatura toplamı (HTML FTOP)
+  const faturaToplam = parseTrNumber(fv(fieldValues, 'Toplam Fatura Bedeli'));
 
   return (
     <div className="ey-body">
@@ -405,19 +480,19 @@ export default function ExportWritingPanel({
                 className={`ey-inp ey-mono${dovizChanged ? ' ey-warn' : ''}`}
                 style={{ width: 120, textTransform: 'uppercase' }}
                 maxLength={3}
-                value={doviz}
+                value={displayDoviz}
                 placeholder="EUR"
                 onChange={(e) => {
                   const next = e.target.value.toUpperCase();
                   markTouched('Döviz Cinsi');
                   setDoviz(next);
-                  onFieldChange('Döviz Cinsi', next);
+                  setViewField('Döviz Cinsi', next);
                 }}
               />
               {dovizChanged
                 ? <p className="ey-yard" style={{ color: 'var(--warn)' }}>Elle değiştirildi · Excel&apos;e girdiğiniz yazılır.</p>
-                : doviz
-                  ? <p className="ey-yard" style={{ color: 'var(--ok)' }}>Faturadan · {doviz}</p>
+                : displayDoviz
+                  ? <p className="ey-yard" style={{ color: 'var(--ok)' }}>Faturadan · {displayDoviz}</p>
                   : null}
               <p className="ey-yard">Parse edilen faturadan gelir; isterseniz elle değiştirin.</p>
             </div>
@@ -430,9 +505,12 @@ export default function ExportWritingPanel({
                 id="ey-gon"
                 disabled={locked}
                 className="ey-inp"
-                value={gonderenQ}
+                value={displayGonderen}
                 placeholder="Ad veya Evrim ID"
-                onChange={(e) => void searchGonderen(e.target.value)}
+                onChange={(e) => {
+                  setViewField('Gönderici / İhracatçı Ünvanı', e.target.value);
+                  void searchGonderen(e.target.value);
+                }}
               />
               {gonderenHits.length > 0 && (
                 <div className="ey-hitlist" style={{ marginTop: 4 }}>
@@ -466,17 +544,20 @@ export default function ExportWritingPanel({
               </label>
               {aliciWarn.includes('ID yok') && !aliciNo ? (
                 <div className="ey-inp" style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'var(--surface-2)' }}>
-                  <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{aliciQ || '—'}</span>
+                  <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{displayAlici || '—'}</span>
                   <span className="ey-bdg ey-b-warn"><i />Evrim ID&apos;si yok</span>
                 </div>
               ) : (
                 <input
                   id="ey-ali"
                   className="ey-inp"
-                  value={aliciQ}
+                  value={displayAlici}
                   placeholder={gonderenNo ? 'Ad veya Evrim ID' : 'Önce gönderici seçin'}
                   disabled={locked || !gonderenNo}
-                  onChange={(e) => void searchAlici(e.target.value)}
+                  onChange={(e) => {
+                    setViewField('Alıcı / İthalatçı Ünvanı', e.target.value);
+                    void searchAlici(e.target.value);
+                  }}
                 />
               )}
               {aliciHits.length > 0 && (
@@ -516,23 +597,42 @@ export default function ExportWritingPanel({
           <div className="ey-card-h">
             <div>
               <h3 id="ey-b2"><span className="ey-adim tamam">2</span>Fatura bilgileri</h3>
-              <p className="ey-sub">Faturada ne yazıyorsa o gelir · alanlar elle değiştirilebilir, değişen alan turuncu görünür</p>
+              <p className="ey-sub">
+                {invoiceDocs.length > 1
+                  ? 'Bilgisini görmek istediğiniz faturayı seçin · 1, 2 ve 3 seçili faturaya göre değişir · kalemler tüm faturaları gösterir'
+                  : 'Faturada ne yazıyorsa o gelir · alanlar elle değiştirilebilir, değişen alan turuncu görünür'}
+              </p>
             </div>
           </div>
           <div className="ey-card-b">
             {invoiceDocs.length > 0 && (
               <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 7, marginBottom: 10.5 }}>
                 {invoiceDocs.map((doc) => {
-                  const isXml = /xml/i.test(doc.name);
+                  const isXml = doc.kind === 'xml' || /xml/i.test(doc.name) || /\.xml$/i.test(doc.note);
+                  const selected = doc.id === selectedDocId;
+                  const lineHint = doc.invoiceSummary?.lineCount != null
+                    ? `${doc.invoiceSummary.lineCount} kalem`
+                    : (doc.invoiceSummary?.invoiceNo || (isXml ? 'XML fatura' : 'PDF fatura'));
+                  const title = doc.invoiceSummary?.invoiceNo
+                    || doc.note
+                    || doc.name;
                   return (
-                    <div key={doc.id} className="ey-dosya">
+                    <button
+                      key={doc.id}
+                      type="button"
+                      className={`ey-dosya${selected ? ' on' : ''}`}
+                      aria-pressed={selected}
+                      onClick={() => setSelectedDocId(doc.id)}
+                    >
                       <FileText size={16} style={{ color: 'var(--accent)', marginTop: 1, flex: 'none' }} />
-                      <span style={{ minWidth: 0, flex: 1 }}>
-                        <span className="ey-mono" style={{ display: 'block', fontSize: 13, fontWeight: 600, color: 'var(--text-strong)' }}>{doc.name}</span>
-                        <span style={{ display: 'block', fontSize: 11.5, color: 'var(--muted)', marginTop: 2 }}>{doc.note || (isXml ? 'ana kaynak' : 'tamamlayıcı')}</span>
+                      <span style={{ minWidth: 0, flex: 1, textAlign: 'left' }}>
+                        <span className="ey-mono" style={{ display: 'block', fontSize: 13, fontWeight: 600, color: 'var(--text-strong)' }}>{title}</span>
+                        <span style={{ display: 'block', fontSize: 11.5, color: 'var(--muted)', marginTop: 2 }}>{lineHint}</span>
                       </span>
-                      <span className="ey-bdg ey-b-acc">{isXml ? 'XML' : 'PDF'}</span>
-                    </div>
+                      {selected
+                        ? <span className="ey-bdg ey-b-ok"><i />Seçili</span>
+                        : <span className="ey-bdg ey-b-acc">{isXml ? 'XML' : 'PDF'}</span>}
+                    </button>
                   );
                 })}
               </div>
@@ -561,7 +661,11 @@ export default function ExportWritingPanel({
         <div className="ey-card-h">
           <div>
             <h3 id="ey-b2a"><span className="ey-adim tamam">3</span>Fatura açıklaması</h3>
-            <p className="ey-sub">Menşe, imalatçı, kap ve kilo bilgileri bu yazıdan da okunur</p>
+            <p className="ey-sub">
+              {selectedDoc?.invoiceSummary?.invoiceNo
+                ? <><span className="ey-mono">{selectedDoc.invoiceSummary.invoiceNo}</span> · menşe, imalatçı, kap ve kilo bilgileri bu yazıdan da okunur</>
+                : 'Menşe, imalatçı, kap ve kilo bilgileri bu yazıdan da okunur'}
+            </p>
           </div>
         </div>
         <div className="ey-card-b">
@@ -582,8 +686,8 @@ export default function ExportWritingPanel({
               lineHeight: 1.6,
               resize: 'vertical',
             }}
-            value={fieldValues['Açıklama / Not Alanı'] ?? ''}
-            onChange={(e) => onFieldChange('Açıklama / Not Alanı', e.target.value)}
+            value={viewField('Açıklama / Not Alanı')}
+            onChange={(e) => setViewField('Açıklama / Not Alanı', e.target.value)}
           />
         </div>
       </section>
