@@ -67,22 +67,42 @@ function unwrapExtracted(raw: unknown): Record<string, unknown> | null {
   );
 }
 
+/** Vision bazen kolon başlığını ("KAP ADET") kap cinsi sanıyor. */
+function isBogusPackageType(value: unknown): boolean {
+  const s = String(value ?? "").trim().toLocaleUpperCase("tr-TR");
+  if (!s) return true;
+  return /^(KAP\s*ADET(?:I|İ)?|ADET|PACKAGE\s*COUNT|TOPLAM\s*KAP|KAP\s*SAYISI)$/i.test(s);
+}
+
+function extractorRank(extractor: unknown): number {
+  const e = String(extractor ?? "").toLowerCase();
+  if (e.includes("ubl") || e.includes("shipment")) return 40;
+  if (e.includes("header-party") || e.includes("commercial")) return 25;
+  if (e.includes("generic") && !e.includes("vision")) return 15;
+  if (e.includes("vision") || e.includes("qwen")) return 0;
+  return 8;
+}
+
 /** fieldCandidates / genericCandidateAudit içinden en iyi aday değeri. */
 function bestCandidateValue(
   fields: Record<string, unknown> | null,
-  keys: string[]
+  keys: string[],
+  opts?: { rejectValue?: (value: unknown) => boolean }
 ): unknown {
   if (!fields) return undefined;
-  let best: { value: unknown; confidence: number } | null = null;
+  let best: { value: unknown; score: number } | null = null;
   for (const key of keys) {
     const list = fields[key];
     if (!Array.isArray(list)) continue;
     for (const item of list) {
       const row = asRecord(item);
       if (!row || row.value == null || row.value === "") continue;
+      if (opts?.rejectValue?.(row.value)) continue;
       const confidence = typeof row.confidence === "number" ? row.confidence : 0;
-      if (!best || confidence > best.confidence) {
-        best = { value: row.value, confidence };
+      // Extractor kalitesi > ham confidence (vision 1.0, native 0.99 gibi durumlarda)
+      const score = extractorRank(row.extractor) * 10 + confidence;
+      if (!best || score > best.score) {
+        best = { value: row.value, score };
       }
     }
   }
@@ -180,7 +200,11 @@ export function buildInvoiceSummary(
     totalAmount: pickNum(num(header.totalAmount), cand, ["header.totalAmount", "totalAmount"]),
     deliveryTerm: pickText(text(trade.deliveryTerm), cand, ["trade.deliveryTerm", "deliveryTerm"]),
     transportMode: pickText(text(transport.mode), cand, ["transport.mode", "transportMode"]),
-    packageType: pickText(text(pkg.packageType), cand, ["packageInfo.packageType", "packageType"]),
+    packageType: text(pkg.packageType) && !isBogusPackageType(pkg.packageType)
+      ? text(pkg.packageType)
+      : text(bestCandidateValue(cand, ["packageInfo.packageType", "packageType"], {
+        rejectValue: isBogusPackageType,
+      })),
     totalPackage: pickNum(num(pkg.totalPackage), cand, ["packageInfo.totalPackage", "totalPackage"]),
     grossKg: pickNum(num(pkg.grossKg), cand, ["packageInfo.grossKg", "grossKg", "grossWeight"]),
     netKg: pickNum(num(pkg.netKg), cand, ["packageInfo.netKg", "netKg", "netWeight"]),

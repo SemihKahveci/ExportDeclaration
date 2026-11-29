@@ -138,4 +138,45 @@ assert.equal(pdfFromCandidates?.sellerTaxId, "9240241537");
 assert.equal(pdfFromCandidates?.currency, "EUR");
 assert.equal(pdfFromCandidates?.deliveryTerm, "FCA");
 
+// Vision "KAP ADET" (kolon başlığı) yerine native "PALET" seçilmeli
+const pdfKapCinsi = buildInvoiceSummary(
+  {
+    candidateExtraction: {
+      segments: [{
+        data: {
+          header: {},
+          parties: {},
+          packageInfo: {},
+          goodsLines: [{ lineNo: 1 }],
+          fieldCandidates: {
+            fields: {
+              packageType: [
+                {
+                  value: "KAP ADET",
+                  confidence: 1,
+                  extractor: "invoice-qwen-vision-v1",
+                },
+                {
+                  value: "PALET",
+                  confidence: 0.99,
+                  extractor: "invoice-shipment-generic-v2",
+                  evidence: [{ text: "TOPLAM KAP 28 PALET", contentSource: "NATIVE_TEXT" }],
+                },
+              ],
+              totalPackage: [
+                { value: 28, confidence: 1, extractor: "invoice-qwen-vision-v1" },
+              ],
+            },
+          },
+        },
+      }],
+    },
+  },
+  "INVOICE",
+  "CLK2026000002140.pdf"
+);
+assert.equal(pdfKapCinsi?.packageType, "PALET");
+assert.equal(pdfKapCinsi?.totalPackage, 28);
+assert.notEqual(pdfKapCinsi?.packageType, "KAP ADET");
+
 console.log("invoiceSummary.test.ts OK");
