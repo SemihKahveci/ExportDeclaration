@@ -327,20 +327,18 @@ export default function ExportWritingPanel({
     return docs.length ? docs : record.docs.filter((doc) => doc.status === 'geldi');
   }, [record.docs]);
 
-  useEffect(() => {
-    if (invoiceDocs.length === 0) {
-      setSelectedDocId(null);
-      return;
-    }
-    setSelectedDocId((prev) => {
-      if (prev && invoiceDocs.some((doc) => doc.id === prev)) return prev;
-      // XML genelde daha dolu; varsayılan olarak onu seç.
-      const preferXml = invoiceDocs.find((doc) => doc.kind === 'xml');
-      return (preferXml ?? invoiceDocs[0])!.id;
-    });
-  }, [record.id, invoiceDocs]);
+  // İlk paint'te selectedDocId null olmasın → beyanname birleşik değer flash'ı olmasın.
+  const resolvedSelectedDocId = useMemo(() => {
+    if (selectedDocId && invoiceDocs.some((doc) => doc.id === selectedDocId)) return selectedDocId;
+    return invoiceDocs.find((doc) => doc.kind === 'xml')?.id ?? invoiceDocs[0]?.id ?? null;
+  }, [selectedDocId, invoiceDocs]);
 
-  const selectedDoc = invoiceDocs.find((doc) => doc.id === selectedDocId) ?? null;
+  useEffect(() => {
+    setSelectedDocId(null);
+    setDocEdits({});
+  }, [record.id]);
+
+  const selectedDoc = invoiceDocs.find((doc) => doc.id === resolvedSelectedDocId) ?? null;
   const selectedOverlay = useMemo(() => {
     if (!selectedDoc?.invoiceSummary) return null;
     return invoiceSummaryToFieldOverlay(selectedDoc.invoiceSummary);
@@ -355,19 +353,19 @@ export default function ExportWritingPanel({
         next[key] = selectedOverlay[key] ?? '';
       }
     }
-    const edits = selectedDocId ? (docEdits[selectedDocId] ?? {}) : {};
+    const edits = resolvedSelectedDocId ? (docEdits[resolvedSelectedDocId] ?? {}) : {};
     return { ...next, ...edits };
-  }, [fieldValues, selectedOverlay, selectedDocId, docEdits]);
+  }, [fieldValues, selectedOverlay, resolvedSelectedDocId, docEdits]);
 
   function viewField(key: string): string {
     return viewValues[key] ?? '';
   }
 
   function setViewField(key: string, value: string) {
-    if (selectedDocId && (INVOICE_VIEW_KEYS as readonly string[]).includes(key)) {
+    if (resolvedSelectedDocId && (INVOICE_VIEW_KEYS as readonly string[]).includes(key)) {
       setDocEdits((prev) => ({
         ...prev,
-        [selectedDocId]: { ...(prev[selectedDocId] ?? {}), [key]: value },
+        [resolvedSelectedDocId]: { ...(prev[resolvedSelectedDocId] ?? {}), [key]: value },
       }));
     }
     onFieldChange(key, value);
@@ -624,7 +622,7 @@ export default function ExportWritingPanel({
                 {invoiceDocs.map((doc) => {
                   const isXml = doc.kind === 'xml' || /xml/i.test(doc.name) || /\.xml$/i.test(doc.note);
                   const kindLabel = isXml ? 'XML' : 'PDF';
-                  const selected = doc.id === selectedDocId;
+                  const selected = doc.id === resolvedSelectedDocId;
                   const kalemHint = doc.invoiceSummary?.lineCount != null
                     ? `${doc.invoiceSummary.lineCount} kalem`
                     : null;

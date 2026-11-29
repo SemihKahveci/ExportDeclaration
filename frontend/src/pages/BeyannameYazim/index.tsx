@@ -66,6 +66,7 @@ export default function BeyannameYazimPage() {
   const requestedTab = searchParams.get('tab') === 'kontrol' ? 'kontrol' : 'yazim';
 
   const [loading,          setLoading]          = useState(true);
+  const [openingDetail,    setOpeningDetail]     = useState(false);
   const [listeItems,       setListeItems]        = useState<BeyannameListeItem[]>([]);
   const [records,          setRecords]           = useState<BeyannameRecord[]>([]);
   const [selectedId,       setSelectedId]        = useState<string>('');
@@ -171,19 +172,27 @@ export default function BeyannameYazimPage() {
       toast('Parse henüz bitmedi. Beyanname yazımı işlem tamamlanınca açılır.');
       return;
     }
-    const match = records.find((r) => r.ref === item.ref) ?? records[0];
-    if (match) {
-      setSelectedId(match.id);
-      // Detayda fatura notları / güncel normalize için tek kayıt yenile
-      const fresh = await beyannameService.getRecord(match.id);
-      if (fresh) {
-        setRecords((prev) => prev.map((row) => (row.id === fresh.id ? fresh : row)));
+    if (openingDetail) return;
+    const match = records.find((r) => r.ref === item.ref) ?? records.find((r) => r.id === item.id) ?? null;
+    // Önce hydrate et, sonra detaya geç — özet/sız kayıtla boş flash olmasın.
+    setOpeningDetail(true);
+    try {
+      if (match) {
+        const fresh = await beyannameService.getRecord(match.id);
+        if (fresh) {
+          setRecords((prev) => prev.map((row) => (row.id === fresh.id ? fresh : row)));
+          setSelectedId(fresh.id);
+        } else {
+          setSelectedId(match.id);
+        }
       }
+      setActiveTab(tab);
+      setHasViewedPreview(false);
+      setExportSorunluCount(0);
+      setViewMode('detail');
+    } finally {
+      setOpeningDetail(false);
     }
-    setActiveTab(tab);
-    setHasViewedPreview(false);
-    setExportSorunluCount(0);
-    setViewMode('detail');
   }
 
   function goToList() {
@@ -445,7 +454,15 @@ export default function BeyannameYazimPage() {
   // ── List view ──────────────────────────────────────────────────────────────
   if (viewMode === 'list') {
     return (
-      <div className="px-7 pt-4 pb-6 flex flex-col">
+      <div className="px-7 pt-4 pb-6 flex flex-col relative">
+        {openingDetail && (
+          <div className="absolute inset-0 z-20 flex items-center justify-center bg-white/60 backdrop-blur-[1px]">
+            <div className="flex items-center gap-3 text-muted">
+              <Loader2 size={22} className="animate-spin" />
+              <span className="text-[13px]">Beyanname açılıyor…</span>
+            </div>
+          </div>
+        )}
         <div className="flex items-start justify-between gap-4 mb-4">
           <div>
             <h1 className="text-[23px] font-extrabold text-text-strong tracking-tight">
