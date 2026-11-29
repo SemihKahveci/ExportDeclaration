@@ -2,9 +2,15 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { FileText } from 'lucide-react';
 import type { BeyannameLineItem, BeyannameRecord } from '../../types';
 import { apiGetJson, apiPostJson } from '../../api/apiClient';
+import SearchableCodeField from '../../components/ui/SearchableCodeField';
 import { applyWeightQuantity } from './writingDraft';
 import { resolveMiktarEdi } from './resolveEvrimMiktar';
 import { resolveMenseUlkeNo } from './resolveEvrimMense';
+import {
+  searchCodeOption,
+  toSearchableKapOptions,
+  toSearchableMenseOptions,
+} from './searchCodeOption';
 import {
   isEvrimCodeOptionsReady,
   loadEvrimCodeOptions,
@@ -49,10 +55,7 @@ function partyLabel(no: number | null, unvan: string): string {
 function resolveKapValue(raw: string, options: Array<{ kod: string; label: string }>): string {
   const text = fv({ v: raw }, 'v');
   if (!text) return '';
-  if (options.some((opt) => opt.kod === text)) return text;
-  const lower = text.toLocaleLowerCase('tr-TR');
-  const hit = options.find((opt) => opt.label.toLocaleLowerCase('tr-TR').includes(lower) || opt.kod.toLowerCase() === lower);
-  return hit?.kod ?? '';
+  return searchCodeOption(text, toSearchableKapOptions(options)) ?? '';
 }
 
 /** Menşe TR (052) → I, değilse T. Ayarlar’da tutulmaz; Excel P/T kolonuna böyle yazılır. */
@@ -251,6 +254,8 @@ export default function ExportWritingPanel({
   const faturaToplam = parseTrNumber(fv(fieldValues, 'Toplam Fatura Bedeli'));
   const kalemToplam = lineItems.reduce((sum, item) => sum + parseTrNumber(String(item.kiymet ?? '')), 0);
   const faturaCurrency = doviz || fv(fieldValues, 'Döviz Cinsi') || 'EUR';
+  const menseSearchOptions = useMemo(() => toSearchableMenseOptions(codes.mense), [codes.mense]);
+  const kapSearchOptions = useMemo(() => toSearchableKapOptions(codes.kap), [codes.kap]);
 
   // Parse birim/menşe → Evrim kodları (Adet→C62, CHINA→720).
   useEffect(() => {
@@ -740,37 +745,41 @@ export default function ExportWritingPanel({
                         text={menseOpt?.label || (!codesReady ? rawMense : '') || menseSelect}
                         minLen={10}
                       >
-                        <select
+                        <SearchableCodeField
                           disabled={locked || !codesReady}
-                          className={needMense ? undefined : 'ey-ed ey-mono'}
+                          className={needMense ? 'ey-ed ey-mono' : 'ey-ed ey-mono'}
                           style={{ maxWidth: 148 }}
-                          value={menseSelect}
-                          onChange={(e) => onLineChange(index, { mense: e.target.value })}
-                          onBlur={onLineBlur}
+                          value={menseValue}
+                          displayValue={
+                            menseOpt?.label
+                            || (!codesReady && rawMense ? rawMense : '')
+                          }
+                          options={menseSearchOptions}
+                          placeholder="Kod ya da ad yazın"
                           title={menseOpt?.label || undefined}
-                        >
-                          <option value="">Menşe seçin</option>
-                          {!menseValue && rawMense && !codesReady && (
-                            <option value={rawMense}>{rawMense}</option>
-                          )}
-                          {codes.mense.map((opt) => <option key={opt.ulkeNo} value={opt.ulkeNo}>{opt.label}</option>)}
-                        </select>
+                          onSelect={(code) => onLineChange(index, { mense: code })}
+                          onBlurExtra={onLineBlur}
+                        />
                       </TipWrap>
                       {needMense
                         ? <span className="ey-kay" style={{ color: '#7a5a16' }}>{item.mense && item.mense !== '—' ? `"${item.mense}" Evrim'de eşleşmedi` : 'Kalemde ve açıklamada yok'}</span>
                         : <span className="ey-kay">{menseOpt?.yUlke || menseOpt?.ulke || (!codesReady ? rawMense : menseValue)}</span>}
                     </td>
                     <td>
-                      <select
-                        disabled={locked}
-                        className="ey-ed ey-mono"
-                        value={kapValue}
-                        onChange={(e) => onLineChange(index, { kapCinsi: e.target.value })}
-                        onBlur={onLineBlur}
-                      >
-                        <option value="">—</option>
-                        {codes.kap.map((opt) => <option key={opt.kod} value={opt.kod}>{opt.label}</option>)}
-                      </select>
+                      <TipWrap text={codes.kap.find((opt) => opt.kod === kapValue)?.label || kapValue} minLen={8}>
+                        <SearchableCodeField
+                          disabled={locked || !codesReady}
+                          className="ey-ed ey-mono"
+                          style={{ maxWidth: 120 }}
+                          value={kapValue}
+                          displayValue={codes.kap.find((opt) => opt.kod === kapValue)?.label || ''}
+                          options={kapSearchOptions}
+                          placeholder="Kod ya da ad"
+                          allowEmpty
+                          onSelect={(code) => onLineChange(index, { kapCinsi: code })}
+                          onBlurExtra={onLineBlur}
+                        />
+                      </TipWrap>
                       <span className="ey-kay">{kapValue ? 'XML' : 'faturada yok'}</span>
                     </td>
                     <td className="r ey-num">

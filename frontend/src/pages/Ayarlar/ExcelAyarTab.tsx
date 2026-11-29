@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Plus, Save, Trash2 } from 'lucide-react';
 import {
   deleteIhracatExcelMusteri,
@@ -10,13 +10,20 @@ import {
   type KapKaynak,
   type TasimaSekli,
 } from '../../api/ihracatExcelAyarApi';
-import { apiGetJson } from '../../api/apiClient';
+import { apiGetJson, ApiError } from '../../api/apiClient';
 import { Card, CardBody, CardHead } from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
+import SearchableCodeField from '../../components/ui/SearchableCodeField';
 import { useToast } from '../../components/ui/Toast';
-import { ApiError } from '../../api/apiClient';
+import {
+  loadEvrimCodeOptions,
+  peekEvrimCodeOptions,
+} from '../BeyannameYazim/evrimCodeOptionsCache';
+import { toSearchableKapOptions } from '../BeyannameYazim/searchCodeOption';
 
 const TASIMA: TasimaSekli[] = ['Karayolu', 'Havayolu', 'Denizyolu'];
+const FATURADAKI = 'Faturadaki kap cinsi';
+const FATURA_OPTION = { code: 'fatura', label: FATURADAKI, terms: ['Faturadaki', 'fatura'] };
 
 type GenelDraft = Omit<IhracatExcelKural, 'id'> & { id?: string; key: string };
 type MusteriDraft = Omit<IhracatExcelMusteriKural, 'id'> & { id?: string };
@@ -37,6 +44,22 @@ function emptyGenel(): GenelDraft {
   };
 }
 
+function kapDisplay(
+  kapKaynak: KapKaynak,
+  kapSabit: string,
+  kapOptions: Array<{ kod: string; label: string }>
+): string {
+  if (kapKaynak === 'fatura') return FATURADAKI;
+  return kapOptions.find((opt) => opt.kod === kapSabit)?.label || kapSabit || '';
+}
+
+function applyKapCode(
+  code: string
+): { kapKaynak: KapKaynak; kapSabit: string } {
+  if (code === 'fatura' || !code) return { kapKaynak: 'fatura', kapSabit: '' };
+  return { kapKaynak: 'sabit', kapSabit: code };
+}
+
 interface ExcelAyarTabProps {
   ayar: IhracatExcelAyar;
   onChange: (next: IhracatExcelAyar) => void;
@@ -52,6 +75,19 @@ export default function ExcelAyarTab({ ayar, onChange }: ExcelAyarTabProps) {
   const [draft, setDraft] = useState<MusteriDraft | null>(null);
   const [gonderenQ, setGonderenQ] = useState('');
   const [gonderenHits, setGonderenHits] = useState<Array<{ gonderenNo: number; unvan: string; label: string }>>([]);
+  const [kapList, setKapList] = useState(() => peekEvrimCodeOptions().kap);
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadEvrimCodeOptions()
+      .then((codes) => {
+        if (!cancelled) setKapList(codes.kap);
+      })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, []);
+
+  const kapSearchOptions = useMemo(() => toSearchableKapOptions(kapList), [kapList]);
 
   const uncovered = useMemo(() => {
     const used = new Set(genel.flatMap((row) => row.tasimaSekilleri));
@@ -62,10 +98,18 @@ export default function ExcelAyarTab({ ayar, onChange }: ExcelAyarTabProps) {
     setGenel((prev) => prev.map((row) => {
       if (row.key !== rowKey) return row;
       const has = row.tasimaSekilleri.includes(mode);
+      if (has && row.tasimaSekilleri.length === 1) {
+        toast('En az bir taşıma şekli seçili olmalı');
+        return row;
+      }
+      if (!has && genel.some((other) => other.key !== rowKey && other.tasimaSekilleri.includes(mode))) {
+        toast(`${mode} başka bir kuralda seçili`);
+        return row;
+      }
       const next = has
         ? row.tasimaSekilleri.filter((item) => item !== mode)
         : [...row.tasimaSekilleri, mode];
-      return { ...row, tasimaSekilleri: next.length ? next : row.tasimaSekilleri };
+      return { ...row, tasimaSekilleri: next };
     }));
   }
 
@@ -132,23 +176,26 @@ export default function ExcelAyarTab({ ayar, onChange }: ExcelAyarTabProps) {
     }
   }
 
-  const fieldLbl = 'block text-[11px] font-bold uppercase tracking-[.05em] text-muted mb-1.5';
-  const fieldCtrl = 'w-full h-9 rounded-lg border border-line-strong bg-surface px-2.5 text-[13px] text-text focus:outline-none focus:border-accent';
+  const chip = (on: boolean) =>
+    `h-7 px-2.5 rounded-md text-[12px] font-semibold border ${on ? 'border-accent bg-accent-tint text-accent' : 'border-line-strong text-muted bg-surface'}`;
+  const th = 'text-left text-[11px] font-bold uppercase tracking-[.04em] text-muted px-3 py-2.5 border-b border-line whitespace-nowrap';
+  const td = 'px-3 py-2.5 border-b border-line align-middle';
+  const kapInput = 'h-7 w-[190px] rounded-md border border-line-strong bg-surface px-2 text-[12px] font-mono text-text focus:outline-none focus:border-accent';
+  const ambInput = 'h-7 w-[110px] rounded-md border border-line-strong bg-surface px-2 text-[12px] font-mono text-text focus:outline-none focus:border-accent';
 
   return (
     <div className="space-y-5">
       <div>
         <h2 className="text-[15px] font-bold text-text-strong">İhracat Excel Aktarımı</h2>
         <p className="text-[12.5px] text-muted mt-1 max-w-[620px] leading-relaxed">
-          Evrim Excel K (kap cinsi) ve W (ambalaj) kolonları. İmalatçı (P/T) burada ayarlanmaz —
-          menşeye göre tip (TR→I, diğer→T), ID yoksa gönderici yazılır. Öncelik: müşteriye özel → genel.
+          Evrim Excel K (kap cinsi) ve W (ambalaj) kolonları. Kap cinsi Evrim listesinden gelir; kod (BI) ya da ad (Kap) yazarak arayın.
         </p>
       </div>
 
       <Card>
         <CardHead
           title="Genel değerler"
-          sub="Taşıma şekline göre bütün müşterilere uygulanır"
+          sub="Taşıma şekline göre bütün müşterilere uygulanır · bir kuralda bir ya da birden fazla taşıma şekli seçilebilir"
           actions={
             <div className="flex gap-2">
               <Button
@@ -166,73 +213,88 @@ export default function ExcelAyarTab({ ayar, onChange }: ExcelAyarTabProps) {
             </div>
           }
         />
-        <CardBody className="space-y-3">
-          {genel.length === 0 && (
-            <p className="text-[13px] text-muted">Henüz genel kural yok.</p>
-          )}
-          {genel.map((row) => (
-            <div key={row.key} className="rounded-[10px] border border-line bg-surface p-3.5 space-y-3 shadow-card">
-              <div className="flex flex-wrap gap-2" role="group" aria-label="Taşıma şekli">
-                {TASIMA.map((mode) => {
-                  const on = row.tasimaSekilleri.includes(mode);
-                  return (
-                    <button
-                      key={mode}
-                      type="button"
-                      aria-pressed={on}
-                      className={`h-8 px-3 rounded-lg text-[12.5px] font-semibold border ${on ? 'border-accent bg-accent-tint text-accent' : 'border-line-strong text-muted bg-surface'}`}
-                      onClick={() => toggleMode(row.key, mode)}
+        <CardBody className="!p-0 overflow-x-auto">
+          <table className="w-full border-collapse min-w-[720px]">
+            <thead>
+              <tr>
+                <th className={th}>Taşıma şekli</th>
+                <th className={th}>Kap cinsi · K kolonu</th>
+                <th className={th}>Ambalaj · W kolonu</th>
+                <th className={`${th} text-right`} />
+              </tr>
+            </thead>
+            <tbody>
+              {genel.length === 0 && (
+                <tr>
+                  <td colSpan={4} className={`${td} text-[13px] text-muted`}>Henüz genel kural yok.</td>
+                </tr>
+              )}
+              {genel.map((row) => (
+                <tr key={row.key}>
+                  <td className={td}>
+                    <div className="flex gap-[5px] flex-wrap" role="group" aria-label="Taşıma şekli">
+                      {TASIMA.map((mode) => {
+                        const on = row.tasimaSekilleri.includes(mode);
+                        return (
+                          <button
+                            key={mode}
+                            type="button"
+                            aria-pressed={on}
+                            className={chip(on)}
+                            onClick={() => toggleMode(row.key, mode)}
+                          >
+                            {on ? '✓ ' : ''}{mode}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </td>
+                  <td className={td}>
+                    <SearchableCodeField
+                      className={kapInput}
+                      value={row.kapKaynak === 'fatura' ? 'fatura' : row.kapSabit}
+                      displayValue={kapDisplay(row.kapKaynak, row.kapSabit, kapList)}
+                      options={kapSearchOptions}
+                      extraOptions={[FATURA_OPTION]}
+                      placeholder="Kod ya da ad yazın"
+                      onSelect={(code) => {
+                        const nextKap = applyKapCode(code);
+                        setGenel((prev) => prev.map((item) => item.key === row.key
+                          ? { ...item, ...nextKap }
+                          : item));
+                      }}
+                      onInvalid={(raw) => toast(`Kap cinsi listesinde bulunamadı: ${raw}`)}
+                    />
+                  </td>
+                  <td className={td}>
+                    <input
+                      className={ambInput}
+                      aria-label="Ambalaj"
+                      value={row.ambalaj}
+                      onChange={(e) => setGenel((prev) => prev.map((item) => item.key === row.key ? { ...item, ambalaj: e.target.value } : item))}
+                    />
+                  </td>
+                  <td className={`${td} text-right`}>
+                    <Button
+                      size="sm"
+                      variant="default"
+                      icon={Trash2}
+                      onClick={() => setGenel((prev) => prev.filter((item) => item.key !== row.key))}
                     >
-                      {on ? '✓ ' : ''}{mode}
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-[1fr_1fr_auto] gap-3 items-end">
-                <label>
-                  <span className={fieldLbl}>Kap cinsi · K</span>
-                  <select
-                    className={fieldCtrl}
-                    value={row.kapKaynak === 'fatura' ? 'fatura' : row.kapSabit || 'BI'}
-                    onChange={(e) => {
-                      const value = e.target.value;
-                      setGenel((prev) => prev.map((item) => item.key === row.key
-                        ? value === 'fatura'
-                          ? { ...item, kapKaynak: 'fatura' as KapKaynak, kapSabit: '' }
-                          : { ...item, kapKaynak: 'sabit' as KapKaynak, kapSabit: value }
-                        : item));
-                    }}
-                  >
-                    <option value="fatura">Faturadaki</option>
-                    {['BI', 'BX', 'PO', 'PX'].map((kod) => (
-                      <option key={kod} value={kod}>Sabit · {kod}</option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  <span className={fieldLbl}>Ambalaj · W</span>
-                  <input
-                    className={`${fieldCtrl} font-mono`}
-                    value={row.ambalaj}
-                    onChange={(e) => setGenel((prev) => prev.map((item) => item.key === row.key ? { ...item, ambalaj: e.target.value } : item))}
-                  />
-                </label>
-                <div className="flex justify-end pb-0.5">
-                  <Button
-                    size="sm"
-                    variant="default"
-                    icon={Trash2}
-                    onClick={() => setGenel((prev) => prev.filter((item) => item.key !== row.key))}
-                  >
-                    Kaldır
-                  </Button>
-                </div>
-              </div>
-            </div>
-          ))}
-          {uncovered.length > 0 && (
-            <p className="text-[12.5px] font-semibold text-warn">
-              {uncovered.join(', ')} için genel kural yok; kap faturadan alınır, ambalaj boş kalır.
+                      Kaldır
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {uncovered.length > 0 ? (
+            <p className="text-[12.5px] font-semibold text-warn px-[17px] py-2.5">
+              {uncovered.join(', ')} için genel kural yok; bu taşıma şeklinde kap cinsi faturadan alınır, ambalaj boş kalır.
+            </p>
+          ) : (
+            <p className="text-[12.5px] text-muted px-[17px] py-2.5">
+              Her taşıma şekli yalnız bir kuralda seçilebilir.
             </p>
           )}
         </CardBody>
@@ -241,7 +303,7 @@ export default function ExcelAyarTab({ ayar, onChange }: ExcelAyarTabProps) {
       <Card>
         <CardHead
           title="Müşteriye özel değerler"
-          sub="Seçili taşıma şekillerinde genel değerin yerine geçer"
+          sub="Listede olan müşteride, seçili taşıma şekillerinde genel değer yerine bu değerler kullanılır"
           actions={
             <Button
               size="sm"
@@ -261,111 +323,144 @@ export default function ExcelAyarTab({ ayar, onChange }: ExcelAyarTabProps) {
             </Button>
           }
         />
-        <CardBody className="space-y-3">
-          {draft && (
-            <div className="rounded-[10px] border border-accent/40 bg-accent-tint/30 p-3.5 space-y-3">
-              <label>
-                <span className={fieldLbl}>Müşteri (Evrim gönderici)</span>
-                <input
-                  className={fieldCtrl}
-                  placeholder="Ad veya Evrim ID"
-                  value={gonderenQ}
-                  onChange={(e) => void searchGonderen(e.target.value)}
-                />
-              </label>
-              {gonderenHits.length > 0 && (
-                <div className="max-h-36 overflow-auto rounded-lg border border-line bg-surface">
-                  {gonderenHits.map((hit) => (
-                    <button
-                      key={hit.gonderenNo}
-                      type="button"
-                      className="w-full text-left px-3 py-2 text-[13px] hover:bg-surface-2 border-b border-line last:border-0"
-                      onClick={() => {
-                        setDraft((prev) => prev ? { ...prev, gonderenNo: hit.gonderenNo, gonderenUnvan: hit.unvan } : prev);
-                        setGonderenQ(hit.label);
-                        setGonderenHits([]);
-                      }}
-                    >
-                      {hit.label}
-                    </button>
-                  ))}
-                </div>
-              )}
-              {draft.gonderenNo > 0 && (
-                <p className="text-[12.5px] font-semibold text-ok">{draft.gonderenNo} – {draft.gonderenUnvan}</p>
-              )}
-              <div className="flex flex-wrap gap-2">
-                {TASIMA.map((mode) => {
-                  const on = draft.tasimaSekilleri.includes(mode);
-                  return (
-                    <button
-                      key={mode}
-                      type="button"
-                      className={`h-8 px-3 rounded-lg text-[12.5px] font-semibold border ${on ? 'border-accent bg-accent-tint text-accent' : 'border-line-strong text-muted bg-surface'}`}
-                      onClick={() => setDraft((prev) => {
-                        if (!prev) return prev;
-                        const has = prev.tasimaSekilleri.includes(mode);
-                        const next = has ? prev.tasimaSekilleri.filter((m) => m !== mode) : [...prev.tasimaSekilleri, mode];
-                        return { ...prev, tasimaSekilleri: next.length ? next : prev.tasimaSekilleri };
-                      })}
-                    >
-                      {on ? '✓ ' : ''}{mode}
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <label>
-                  <span className={fieldLbl}>Kap cinsi · K</span>
-                  <select
-                    className={fieldCtrl}
-                    value={draft.kapKaynak === 'fatura' ? 'fatura' : draft.kapSabit || 'BI'}
-                    onChange={(e) => {
-                      const value = e.target.value;
-                      setDraft((prev) => prev ? (
-                        value === 'fatura'
-                          ? { ...prev, kapKaynak: 'fatura', kapSabit: '' }
-                          : { ...prev, kapKaynak: 'sabit', kapSabit: value }
-                      ) : prev);
-                    }}
-                  >
-                    <option value="fatura">Faturadaki</option>
-                    {['BI', 'BX', 'PO', 'PX'].map((kod) => (
-                      <option key={kod} value={kod}>Sabit · {kod}</option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  <span className={fieldLbl}>Ambalaj · W</span>
-                  <input
-                    className={`${fieldCtrl} font-mono`}
-                    placeholder="Ambalaj (W)"
-                    value={draft.ambalaj}
-                    onChange={(e) => setDraft((prev) => prev ? { ...prev, ambalaj: e.target.value } : prev)}
-                  />
-                </label>
-              </div>
-              <div className="flex justify-end gap-2">
-                <Button size="sm" variant="default" onClick={() => { setDraft(null); setGonderenHits([]); setGonderenQ(''); }}>Vazgeç</Button>
-                <Button size="sm" variant="primary" disabled={!draft.gonderenNo} onClick={() => void saveMusteriDraft()}>Ekle</Button>
-              </div>
-            </div>
-          )}
+        <CardBody className="!p-0 overflow-x-auto">
+          <table className="w-full border-collapse min-w-[860px]">
+            <thead>
+              <tr>
+                <th className={th}>Müşteri</th>
+                <th className={th}>Taşıma şekli</th>
+                <th className={th}>Kap cinsi · K kolonu</th>
+                <th className={th}>Ambalaj · W kolonu</th>
+                <th className={`${th} text-right`} />
+              </tr>
+            </thead>
+            <tbody>
+              {musteri.map((row) => (
+                <tr key={row.id}>
+                  <td className={td}>
+                    <span className="font-mono text-[13px]">{row.gonderenNo}</span>
+                    <span className="text-[13px]"> – {row.gonderenUnvan || 'Müşteri'}</span>
+                  </td>
+                  <td className={td}>
+                    <span className="text-[12.5px] text-muted">{row.tasimaSekilleri.join(', ')}</span>
+                  </td>
+                  <td className={td}>
+                    <span className="text-[12.5px] font-mono">
+                      {kapDisplay(row.kapKaynak, row.kapSabit, kapList)}
+                    </span>
+                  </td>
+                  <td className={td}>
+                    <span className="text-[12.5px] font-mono">{row.ambalaj || '—'}</span>
+                  </td>
+                  <td className={`${td} text-right`}>
+                    <Button size="sm" variant="default" icon={Trash2} onClick={() => void removeMusteri(row.id)}>
+                      Kaldır
+                    </Button>
+                  </td>
+                </tr>
+              ))}
 
-          {musteri.length === 0 && !draft && (
-            <p className="text-[13px] text-muted">Müşteriye özel kural yok.</p>
-          )}
-          {musteri.map((row) => (
-            <div key={row.id} className="flex items-start justify-between gap-3 rounded-[10px] border border-line bg-surface px-3.5 py-3 shadow-card">
-              <div>
-                <p className="text-[14px] font-bold text-text-strong">{row.gonderenNo} – {row.gonderenUnvan || 'Müşteri'}</p>
-                <p className="text-[12.5px] text-muted mt-0.5">
-                  {row.tasimaSekilleri.join(', ')} · Kap: {row.kapKaynak === 'fatura' ? 'Faturadaki' : row.kapSabit} · W: {row.ambalaj || '—'}
-                </p>
-              </div>
-              <Button size="sm" variant="default" icon={Trash2} onClick={() => void removeMusteri(row.id)}>Kaldır</Button>
-            </div>
-          ))}
+              {draft && (
+                <tr className="bg-accent-tint/40">
+                  <td className={td}>
+                    <input
+                      className="h-7 min-w-[260px] w-full rounded-md border border-line-strong bg-surface px-2 text-[12.5px] text-text focus:outline-none focus:border-accent"
+                      placeholder="Müşteri seçin · ad ya da Evrim ID"
+                      value={gonderenQ}
+                      onChange={(e) => void searchGonderen(e.target.value)}
+                      aria-label="Müşteri"
+                    />
+                    {gonderenHits.length > 0 && (
+                      <div className="mt-1 max-h-36 overflow-auto rounded-md border border-line bg-surface">
+                        {gonderenHits.map((hit) => (
+                          <button
+                            key={hit.gonderenNo}
+                            type="button"
+                            className="w-full text-left px-2.5 py-1.5 text-[12.5px] hover:bg-surface-2 border-b border-line last:border-0"
+                            onClick={() => {
+                              setDraft((prev) => prev ? { ...prev, gonderenNo: hit.gonderenNo, gonderenUnvan: hit.unvan } : prev);
+                              setGonderenQ(hit.label);
+                              setGonderenHits([]);
+                            }}
+                          >
+                            {hit.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {draft.gonderenNo > 0
+                      ? <span className="block mt-1 text-[11.5px] text-ok font-semibold">{draft.gonderenNo} – {draft.gonderenUnvan}</span>
+                      : <span className="block mt-1 text-[11.5px] text-muted">Evrim gönderici listesinden</span>}
+                  </td>
+                  <td className={td}>
+                    <div className="flex gap-[5px] flex-wrap">
+                      {TASIMA.map((mode) => {
+                        const on = draft.tasimaSekilleri.includes(mode);
+                        return (
+                          <button
+                            key={mode}
+                            type="button"
+                            className={chip(on)}
+                            onClick={() => setDraft((prev) => {
+                              if (!prev) return prev;
+                              const has = prev.tasimaSekilleri.includes(mode);
+                              if (has && prev.tasimaSekilleri.length === 1) return prev;
+                              const next = has ? prev.tasimaSekilleri.filter((m) => m !== mode) : [...prev.tasimaSekilleri, mode];
+                              return { ...prev, tasimaSekilleri: next };
+                            })}
+                          >
+                            {on ? '✓ ' : ''}{mode}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </td>
+                  <td className={td}>
+                    <SearchableCodeField
+                      className={kapInput}
+                      value={draft.kapKaynak === 'fatura' ? 'fatura' : draft.kapSabit}
+                      displayValue={kapDisplay(draft.kapKaynak, draft.kapSabit, kapList)}
+                      options={kapSearchOptions}
+                      extraOptions={[FATURA_OPTION]}
+                      placeholder="Kod ya da ad yazın"
+                      onSelect={(code) => {
+                        const nextKap = applyKapCode(code);
+                        setDraft((prev) => prev ? { ...prev, ...nextKap } : prev);
+                      }}
+                      onInvalid={(raw) => toast(`Kap cinsi listesinde bulunamadı: ${raw}`)}
+                    />
+                  </td>
+                  <td className={td}>
+                    <input
+                      className={ambInput}
+                      aria-label="Ambalaj"
+                      value={draft.ambalaj}
+                      onChange={(e) => setDraft((prev) => prev ? { ...prev, ambalaj: e.target.value } : prev)}
+                    />
+                  </td>
+                  <td className={`${td} text-right whitespace-nowrap`}>
+                    <div className="inline-flex gap-1.5">
+                      <Button size="sm" variant="default" onClick={() => { setDraft(null); setGonderenHits([]); setGonderenQ(''); }}>
+                        Vazgeç
+                      </Button>
+                      <Button size="sm" variant="primary" disabled={!draft.gonderenNo} onClick={() => void saveMusteriDraft()}>
+                        Ekle
+                      </Button>
+                    </div>
+                  </td>
+                </tr>
+              )}
+
+              {musteri.length === 0 && !draft && (
+                <tr>
+                  <td colSpan={5} className={`${td} text-[13px] text-muted`}>Müşteriye özel kural yok.</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+          <p className="text-[12.5px] text-muted px-[17px] py-2.5">
+            Kap cinsi Evrim kap cinsi listesinden gelir; kod (BI) ya da ad (Kap) yazarak arayın. Müşteri ad ya da Evrim ID&apos;siyle aranır.
+          </p>
         </CardBody>
       </Card>
     </div>
