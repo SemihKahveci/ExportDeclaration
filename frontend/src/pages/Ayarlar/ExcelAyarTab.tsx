@@ -213,7 +213,8 @@ export default function ExcelAyarTab({ ayar, onChange }: ExcelAyarTabProps) {
             </div>
           }
         />
-        <CardBody className="!p-0 overflow-x-auto">
+        <CardBody className="!p-0 overflow-visible">
+          <div className="overflow-x-auto overflow-y-visible">
           <table className="w-full border-collapse min-w-[720px]">
             <thead>
               <tr>
@@ -288,6 +289,7 @@ export default function ExcelAyarTab({ ayar, onChange }: ExcelAyarTabProps) {
               ))}
             </tbody>
           </table>
+          </div>
           {uncovered.length > 0 ? (
             <p className="text-[12.5px] font-semibold text-warn px-[17px] py-2.5">
               {uncovered.join(', ')} için genel kural yok; bu taşıma şeklinde kap cinsi faturadan alınır, ambalaj boş kalır.
@@ -323,7 +325,8 @@ export default function ExcelAyarTab({ ayar, onChange }: ExcelAyarTabProps) {
             </Button>
           }
         />
-        <CardBody className="!p-0 overflow-x-auto">
+        <CardBody className="!p-0 overflow-visible">
+          <div className="overflow-x-auto overflow-y-visible">
           <table className="w-full border-collapse min-w-[860px]">
             <thead>
               <tr>
@@ -458,6 +461,7 @@ export default function ExcelAyarTab({ ayar, onChange }: ExcelAyarTabProps) {
               )}
             </tbody>
           </table>
+          </div>
           <p className="text-[12.5px] text-muted px-[17px] py-2.5">
             Kap cinsi Evrim kap cinsi listesinden gelir; kod (BI) ya da ad (Kap) yazarak arayın. Müşteri ad ya da Evrim ID&apos;siyle aranır.
           </p>
