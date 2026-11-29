@@ -29,8 +29,33 @@ export function packageTypeFromCountEvidence(evidence: string): string | undefin
   return undefined;
 }
 
+/**
+ * Bazı PDF native text satırlarında harfler ayrılıyor: "T OPLAM KAP:1".
+ * Tek harfi sonraki 2+ harfli tokene birleştir.
+ */
+export function collapseSpacedLetters(text: string): string {
+  let prev = "";
+  let cur = text;
+  while (cur !== prev) {
+    prev = cur;
+    cur = cur.replace(/\b([A-Z0-9])\s+(?=[A-Z]{2,}\b)/g, "$1");
+  }
+  return cur;
+}
+
 function norm(text: string): string {
-  return text.toLocaleUpperCase("tr-TR").replace(/İ/g, "I").replace(/Ç/g, "C").replace(/Ğ/g, "G").replace(/Ö/g, "O").replace(/Ş/g, "S").replace(/Ü/g, "U").replace(/\s+/g, " ").trim();
+  return collapseSpacedLetters(
+    text
+      .toLocaleUpperCase("tr-TR")
+      .replace(/İ/g, "I")
+      .replace(/Ç/g, "C")
+      .replace(/Ğ/g, "G")
+      .replace(/Ö/g, "O")
+      .replace(/Ş/g, "S")
+      .replace(/Ü/g, "U")
+      .replace(/\s+/g, " ")
+      .trim()
+  );
 }
 function centerX(word: CanonicalWord): number { return (word.bbox.x0 + word.bbox.x1) / 2; }
 function centerY(word: CanonicalWord): number { return (word.bbox.y0 + word.bbox.y1) / 2; }
