@@ -790,7 +790,7 @@ export default function ExportWritingPanel({
         kalemlerTamam={kalemlerTamam}
         kalemToplam={kalemToplam}
         faturaToplam={faturaToplam}
-        faturaCurrency={faturaCurrency}
+        faturaCurrency={kalemFaturaCurrency}
         codes={codes}
         codesReady={codesReady}
         menseSearchOptions={menseSearchOptions}
