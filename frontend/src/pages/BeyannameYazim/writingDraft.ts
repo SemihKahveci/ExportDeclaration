@@ -152,8 +152,9 @@ export async function saveWritingDraft(
       grossKg: parseTrNumber(item.brutKg),
       netKg: parseTrNumber(item.netKg),
       packageType: editableText(item.kapCinsi) || undefined,
-      manufacturerNo: manufacturerNo != null ? Math.round(manufacturerNo) : previous?.manufacturerNo,
-      manufacturerType: editableText(item.imalatciTipi) || previous?.manufacturerType,
+      // İmalatçı tek kaynak: UI/extract. Boşsa previous ile geri doldurma (eski gönderen fallback hortlamasın).
+      manufacturerNo: manufacturerNo != null ? Math.round(manufacturerNo) : undefined,
+      manufacturerType: editableText(item.imalatciTipi) || undefined,
     };
     return line;
   });

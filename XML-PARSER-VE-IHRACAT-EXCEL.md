@@ -89,6 +89,7 @@ Ayarlar › İhracat Excel Aktarımı  →  K (kap cinsi) + W (ambalaj) kolonlar
   - `applyManufacturerRules` — `I`: yalnız note VKN (liste veya global); note yoksa **`manufacturerNo` boş**, tip `I`. `T`: gönderen. Gönderen fallback TR’de **yok**.
 - Excel: `declarationWorkbook.lineManufacturerNo` — tip `I` + explicit yok → boş hücre.
 - UI: `ExportWritingKalemler` — `I` + id yok → `I —` / “TR · açıklamada yok” (gönderen doldurma yok).
+- **Tek kaynak:** imalatçı no yalnız `applyManufacturerRules` (+ belge-yerel extract). UI `fromSender` uydurmaz; `writingDraft` boşken `previous.manufacturerNo` hortlatmaz; PDF `fillMissing` `manufacturerNo` yazmaz. Yazım `lineAuthoritySig` ile reprocess sonrası sunucu değerine döner (boş→eski dolma flash’ı yok).
 
 **Doğrulama:** satır 2/5 → BARTEK; satır 9 → `I`, `manufacturerNo` undefined (gönderen/BARTEK değil).
 

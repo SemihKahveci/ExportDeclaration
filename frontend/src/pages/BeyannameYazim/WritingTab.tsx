@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Eye, Send, RefreshCw, ChevronDown, ChevronRight, AlertTriangle, ExternalLink } from 'lucide-react';
 import type { BeyannameLineItem, BeyannameRecord, DeclarationFieldMapping } from '../../types';
 import { getDeclaration, patchDeclaration } from '../../api/declarationApi';
@@ -543,11 +543,17 @@ export default function WritingTab({
     });
   }
 
+  // Reprocess sonrası imalatçı vb. sunucu değerine dönsün (yalnız record.id yetmez → boş→eski dolma flash’ı).
+  const lineAuthoritySig = useMemo(
+    () => record.lineItems.map((l) => `${l.lineNo}:${l.imalatci ?? ''}:${l.imalatciTipi ?? ''}:${l.mense ?? ''}`).join('|'),
+    [record.lineItems]
+  );
+
   useEffect(() => {
     setFieldValues({ ...record.fieldValues });
     setLineItems(record.lineItems.map(applyWeightQuantity));
     lineItemsRef.current = record.lineItems.map(applyWeightQuantity);
-  }, [record.id]);
+  }, [record.id, lineAuthoritySig]);
 
   // getRecord hydrate: aynı id ile Evrim ID / unvan gelince formu güncelle (boş flash olmasın)
   useEffect(() => {

@@ -1,4 +1,4 @@
-import { memo, useDeferredValue, useEffect, useMemo, useState, type ReactNode } from 'react';
+﻿import { memo, useDeferredValue, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { FileText } from 'lucide-react';
 import type { BeyannameLineItem, BeyannameRecord } from '../../types';
 import { apiGetJson, apiPostJson } from '../../api/apiClient';
@@ -1056,21 +1056,18 @@ const ExportWritingKalemler = memo(function ExportWritingKalemler({
                       const tip = (item.imalatciTipi === 'I' || item.imalatciTipi === 'T')
                         ? item.imalatciTipi
                         : imalatciTipiFromMense(item.mense, codes.mense);
-                      // T: gönderen; I: yalnız açıklamada yazılan ID — TR’de çıkarım yok.
-                      const fromSender = tip === 'T' && !item.imalatci && gonderenNo != null;
-                      const id = item.imalatci || (fromSender ? String(gonderenNo) : '');
+                      // Tek kaynak: kalem.imalatci (extract). UI’da gönderen uydurma yok.
+                      const id = String(item.imalatci ?? '').trim();
                       const ad = id
                         ? (firmaAdByNo[id]
-                          || (fromSender || (gonderenNo != null && id === String(gonderenNo))
-                            ? gonderenUnvan
-                            : ''))
+                          || (gonderenNo != null && id === String(gonderenNo) ? gonderenUnvan : ''))
                         : '';
                       if (!tip && !id) {
-                        return <span style={{ color: 'var(--muted)' }}>Menşe / gönderici bekleniyor</span>;
+                        return <span style={{ color: 'var(--muted)' }}>Menşe bekleniyor</span>;
                       }
                       const label = ad ? `${id} – ${ad}` : id;
                       return (
-                        <TipWrap text={label || (tip === 'I' ? 'I — açıklamada imalatçı yok' : tip)} minLen={18}>
+                        <TipWrap text={label || (tip === 'I' ? 'I — açıklamada imalatçı yok' : String(tip ?? ''))} minLen={18}>
                           {tip ? (
                             <span className={`ey-bdg ${tip === 'I' ? 'ey-b-ok' : 'ey-b-blue'}`}>{tip}</span>
                           ) : null}
@@ -1079,15 +1076,13 @@ const ExportWritingKalemler = memo(function ExportWritingKalemler({
                             ? <span className="ey-mono">{label}</span>
                             : <span style={{ color: 'var(--muted)' }}>—</span>}
                           <span className="ey-kay">
-                            {item.imalatci
-                              ? 'kalem · açıklama'
-                              : fromSender
-                                ? 'gönderici · menşe tipi'
-                                : tip === 'I'
-                                  ? 'TR · açıklamada yok'
-                                  : tip
-                                    ? 'menşe tipi'
-                                    : 'menşeye göre'}
+                            {id
+                              ? 'kalem'
+                              : tip === 'I'
+                                ? 'TR · açıklamada yok'
+                                : tip === 'T'
+                                  ? 'T · extract’te ID yok'
+                                  : 'menşeye göre'}
                           </span>
                         </TipWrap>
                       );

@@ -54,8 +54,8 @@ const GOODS_LINE_FILL_KEYS = [
   "netKg",
   "invoiceNo",
   "packageType",
-  "manufacturerNo",
-  "manufacturerType"
+  // manufacturerNo / manufacturerType: yalnız UBL note kuralları yazar.
+  // PDF fillMissing ile XML’in bilinçli boş I satırına gönderen basılmasın.
 ] as const;
 
 /** Birincil kaynak satırına, yalnızca boş alanları ikincil kaynaktan doldur. */
