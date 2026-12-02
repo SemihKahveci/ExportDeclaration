@@ -268,15 +268,14 @@ export function toWritingFieldValues(norm: NormalizedDeclaration, op?: BackendDe
     "Dolaşım Belgesi No": norm.documents?.circulationDocumentNo ?? "",
     "Menşe Belgesi No": norm.documents?.originDocumentNo ?? "",
 
-    // Parse Note + kap/kilo/VKN → örnek HTML’deki fatura açıklaması formatı
+    // Parse Note → fatura açıklaması (ham invoiceNotes; şablon yok)
     "Açıklama / Not Alanı": buildFaturaAciklamasi(norm),
   };
   const extras = evrim.draftFields;
   if (extras && typeof extras === "object" && !Array.isArray(extras)) {
     for (const [key, stored] of Object.entries(extras as Record<string, unknown>)) {
       if (typeof stored !== "string" || !stored) continue;
-      // Açıklama: yalnızca kullanıcı şablonundan zenginleştirdiyse draft kazanır.
-      // Eski "sadece TOPLAM KAP" draft’ı şablonu ezmesin.
+      // Açıklama: kullanıcı düzenlemesi kalsın; eski şablon / yalnız-TOPLAM draft ham notu ezmesin.
       if (key === "Açıklama / Not Alanı") {
         if (!isTotalsOnlyAciklama(stored)) values[key] = stored;
         continue;
@@ -341,7 +340,7 @@ export function toDocCheckItems(docs: UploadedDocument[]): BeyannameDocCheckItem
 
 /**
  * Seçili faturanın 1/2/3 alanları — o dosyada bulunanlar yazılır, yoksa boş.
- * Açıklama: ham not dökümü değil, buildFaturaAciklamasi şablonu.
+ * Açıklama: XML/fatura invoiceNotes ham dökümü (şablon yok).
  */
 export function invoiceSummaryToFieldOverlay(
   summary: NonNullable<UploadedDocument["invoiceSummary"]>

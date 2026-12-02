@@ -93,10 +93,12 @@ assert.equal(xml['Fatura No'], 'CLK2026000002140');
 assert.match(xml['Toplam Fatura Bedeli']!, /59\.877,17 EUR/);
 assert.equal(xml['Kap Adedi'], '28');
 assert.equal(xml['Kap Cinsi'], 'PALET');
-assert.match(xml['Açıklama / Not Alanı']!, /SATIRDAKİ ÜRÜNLER/);
-assert.match(xml['Açıklama / Not Alanı']!, /TOPLAM 28 KAP/);
-assert.match(xml['Açıklama / Not Alanı']!, /VERGİ NO: 2410053479/);
-assert.ok(!/ELLİDOKUZ|BANKA : YAPIKREDİ/.test(xml['Açıklama / Not Alanı']!));
+// Açıklama = ham fatura notu (şablon yok)
+assert.match(xml['Açıklama / Not Alanı']!, /ELLİDOKUZ/);
+assert.match(xml['Açıklama / Not Alanı']!, /BANKA : YAPIKREDİ/);
+assert.match(xml['Açıklama / Not Alanı']!, /TOPLAM KAP : 28/);
+assert.doesNotMatch(xml['Açıklama / Not Alanı']!, /^4\. SATIRDAKİ/);
+assert.doesNotMatch(xml['Açıklama / Not Alanı']!, /VERGİ NO: 2410053479/);
 
 // PDF seyrek: kendi alanları; XML'den kopyalanmaz
 assert.equal(pdf['Fatura No'], 'CLK2026000002140');

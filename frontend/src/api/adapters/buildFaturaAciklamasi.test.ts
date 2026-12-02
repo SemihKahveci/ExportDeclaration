@@ -5,6 +5,7 @@ import {
   buildKapKgLine,
   buildTedarikLine,
   extractTedarikHits,
+  formatInvoiceNotesAsAciklama,
   freeFormInvoiceNotes,
   isTotalsOnlyAciklama,
   withDenSuffix,
@@ -22,6 +23,7 @@ assert.equal(
   "4. SATIRDAKİ ÜRÜNLER ÖRNEK PLASTİK SAN. A.Ş.'DEN TEDARİK EDİLMİŞTİR. VERGİ NO: 1111111111"
 );
 
+// Açıklama = ham note; şablon/ ekstra TOPLAM üretilmez
 const htmlLike = buildFaturaAciklamasi({
   header: {},
   parties: {},
@@ -35,7 +37,7 @@ const htmlLike = buildFaturaAciklamasi({
 });
 assert.equal(
   htmlLike,
-  "4. SATIRDAKİ ÜRÜNLER ÖRNEK PLASTİK SAN. A.Ş.'DEN TEDARİK EDİLMİŞTİR. VERGİ NO: 1111111111\nTOPLAM 18 KAP · BRÜT KG: 1.320 · NET KG: 1.184"
+  "4. SATIRDAKİ ÜRÜNLER ÖRNEK PLASTİK SAN. A.Ş.'DEN TEDARİK EDİLMİŞTİR. VERGİ NO: 1111111111"
 );
 
 const hits = extractTedarikHits("4. SATIRDAKİ ÜRÜNLER ÖRNEK PLASTİK SAN. A.Ş.'DEN TEDARİK EDİLMİŞTİR. VERGİ NO: 1111111111");
@@ -44,7 +46,7 @@ assert.deepEqual(hits[0]!.lineNos, [4]);
 assert.match(hits[0]!.unvan, /ÖRNEK PLASTİK/);
 assert.equal(hits[0]!.vergiNo, '1111111111');
 
-// Note’ta tedarik yok → Firma + tüm satırlar ile şablon (HTML gibi 2 satır)
+// Note’ta ne varsa o — göndericiden uydurma tedarik satırı yok
 const fromFirma = buildFaturaAciklamasi({
   header: {},
   parties: { seller: { name: 'ÇELİKEL ALÜMİNYUM DÖKÜM İMALAT SAN. VE TİC.A.Ş.', taxNo: '2410053479' } },
@@ -59,12 +61,18 @@ const fromFirma = buildFaturaAciklamasi({
 });
 assert.equal(
   fromFirma,
-  "4. SATIRDAKİ ÜRÜNLER ÇELİKEL ALÜMİNYUM DÖKÜM İMALAT SAN. VE TİC.A.Ş.'DEN TEDARİK EDİLMİŞTİR. VERGİ NO: 2410053479\nTOPLAM 28 KAP · BRÜT KG: 4.088,72 · NET KG: 3.290,9"
+  'EXW MALLARIMIZ TÜRK MENŞEİLİDİR. TOPLAM KAP : 28 BRÜT KG : 4.088,72 NET KG : 3.290,9 BANKA : ZİRAAT'
 );
-assert.doesNotMatch(fromFirma, /BANKA/);
-assert.equal(buildTedarikLine([1, 2, 3, 12], 'X A.Ş.', '1111111111').startsWith('4. SATIRDAKİ'), true);
+assert.match(fromFirma, /BANKA/);
+assert.doesNotMatch(fromFirma, /^4\. SATIRDAKİ/);
 
 assert.equal(isTotalsOnlyAciklama('TOPLAM 28 KAP - BRÜT KG: 4.088,72 - NET KG: 3.290,9'), true);
+assert.equal(
+  isTotalsOnlyAciklama(
+    "4. SATIRDAKİ ÜRÜNLER ÇELİKEL'DEN TEDARİK EDİLMİŞTİR. VERGİ NO: 2410053479\nTOPLAM 28 KAP · BRÜT KG: 4.088,72"
+  ),
+  true
+);
 assert.equal(isTotalsOnlyAciklama(fromFirma), false);
 
 const fromSummary = buildFaturaAciklamasiFromSummary({
@@ -76,10 +84,9 @@ const fromSummary = buildFaturaAciklamasiFromSummary({
   lineCount: 4,
   invoiceNotes: ['ELLİDOKUZ… BANKA : YAPIKREDİ TOPLAM KAP : 28 BRÜT KG : 4.088,72'],
 });
-assert.match(fromSummary, /^4\. SATIRDAKİ ÜRÜNLER/);
-assert.match(fromSummary, /TOPLAM 28 KAP/);
-assert.doesNotMatch(fromSummary, /BANKA/);
-assert.doesNotMatch(fromSummary, /1\.2\.3\.4\. SATIRDAKİ/);
+assert.equal(fromSummary, 'ELLİDOKUZ… BANKA : YAPIKREDİ TOPLAM KAP : 28 BRÜT KG : 4.088,72');
+assert.match(fromSummary, /BANKA/);
+assert.doesNotMatch(fromSummary, /^4\. SATIRDAKİ/);
 
 const veHits = extractTedarikHits(
   "2 VE 5. SATIRDAKİ ÜRÜNLER BARTEK ELEKTRİK SİSTEMLERİ SAN. VE TİC. A.Ş.'DEN TEDARİK EDİLMİŞTİR. VERGİ NO: 1421422185"
@@ -103,8 +110,16 @@ const withFree = buildFaturaAciklamasiFromSummary({
   lineCount: 1,
   invoiceNotes: ['TEST SATIR BİR\nTEST SATIR İKİ', '#DOVIZ TEST', 'OK', 'TOPLAM KAP:1'],
 });
+assert.equal(
+  withFree,
+  formatInvoiceNotesAsAciklama(['TEST SATIR BİR\nTEST SATIR İKİ', '#DOVIZ TEST', 'OK', 'TOPLAM KAP:1'])
+);
 assert.match(withFree, /TEST SATIR BİR\nTEST SATIR İKİ/);
 assert.match(withFree, /#DOVIZ TEST/);
-assert.match(withFree, /\nOK(?:\n|$)/);
+assert.match(withFree, /\nOK\n/);
+assert.match(withFree, /TOPLAM KAP:1/);
+
+assert.equal(buildFaturaAciklamasiFromSummary({ sellerName: 'X', invoiceNotes: [] }), '');
+assert.equal(buildFaturaAciklamasi({ header: {}, parties: {}, trade: {}, transport: {}, packageInfo: {}, goodsLines: [] }), '');
 
 console.log('buildFaturaAciklamasi.test.ts OK');

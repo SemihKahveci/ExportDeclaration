@@ -8,7 +8,7 @@ function upperTr(value: string): string {
   return value.trim().toLocaleUpperCase('tr-TR');
 }
 
-/** Örnek HTML: "TOPLAM 18 KAP · BRÜT KG: 1.320 · NET KG: 1.184" */
+/** Örnek: "TOPLAM 18 KAP · BRÜT KG: 1.320 · NET KG: 1.184" — kap/kilo alanları için yardımcı. */
 export function buildKapKgLine(pkg: NormalizedDeclaration['packageInfo']): string {
   const parts: string[] = [];
   if (pkg.totalPackage != null && Number.isFinite(pkg.totalPackage)) {
@@ -31,7 +31,7 @@ export function withDenSuffix(unvan: string): string {
 }
 
 /**
- * HTML şablon: satır numarası sabit "4." — kalem sayısından bağımsız.
+ * Eski HTML şablon satırı (artık açıklama üretiminde kullanılmaz; test / yardımcı).
  * Örnek: "4. SATIRDAKİ ÜRÜNLER …'DEN TEDARİK EDİLMİŞTİR. VERGİ NO: …"
  */
 export function buildTedarikLine(_lineNos: number[], unvan: string, vergiNo: string): string {
@@ -46,40 +46,40 @@ export function buildTedarikLine(_lineNos: number[], unvan: string, vergiNo: str
 
 type TedarikHit = { lineNos: number[]; unvan: string; vergiNo: string };
 
-function joinedNotes(norm: NormalizedDeclaration): string {
-  return (norm.invoiceNotes ?? [])
-    .map((item) => String(item ?? '').replace(/-{4,}/g, ' ').replace(/[^\S\n]+/g, ' ').trim())
-    .filter(Boolean)
-    .join(' | ');
-}
-
-/** Kap/tedarik/ödeme/ülke etiketi dışı serbest notlar (LF korunur). */
-export function freeFormInvoiceNotes(notes: string[] | undefined): string[] {
+/** Note satırlarını temizle (LF korunur); boşları at. */
+export function normalizeInvoiceNoteLines(notes: string[] | undefined): string[] {
   if (!notes?.length) return [];
   return notes
     .map((item) => String(item ?? '').replace(/-{4,}/g, ' ').replace(/[^\S\n]+/g, ' ').trim())
-    .filter(Boolean)
-    .filter((note) => {
-      const u = note.toLocaleUpperCase('tr-TR');
-      if (/^#\s*YALNIZ/i.test(note)) return false;
-      if (/TOPLAM\s+KAP|BR[UÜ]T\s*A|NET\s*A|PE[SŞ][Iİ]N\s*[OÖ]DEME|ÖDEME\s*[SŞ]EKL|ODEME\s*SEKL|TA[SŞ]IMA\s*[SŞ]EKL|TESL[Iİ]M\s*[SŞ]EKL/i.test(u)) {
-        return false;
-      }
-      if (/SATIRDAK[İI][\s\S]*TEDAR|VERG[İI]\s*NO\s*[:：]?\s*\d{10,11}/i.test(u)) return false;
-      if (/^(TURKEY|TÜRKİYE|FRANCE|GERMANY|ITALY|CHINA|SPAIN|POLAND|INDIA|ROMANIA|MOROCCO|SERBIA|INDONESIA|U\.K)\s*$/i.test(note)) {
-        return false;
-      }
-      return true;
-    });
+    .filter(Boolean);
 }
 
-function allLineNos(norm: NormalizedDeclaration): number[] {
-  return (norm.goodsLines ?? [])
-    .map((g) => g.lineNo)
-    .filter((n): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0);
+/**
+ * Yazım “Fatura açıklaması”: XML/fatura `invoiceNotes` neyse o (şablon yok).
+ * Birden fazla note satırı `\n` ile birleştirilir; note içi LF korunur.
+ */
+export function formatInvoiceNotesAsAciklama(notes: string[] | undefined): string {
+  return normalizeInvoiceNoteLines(notes).join('\n');
 }
 
-/** Note içinden "N. SATIRDAKİ … TEDARİK … VERGİ NO" kalıplarını çıkar. */
+/** @deprecated Serbest-not filtresi; açıklama artık ham note dökümü. */
+export function freeFormInvoiceNotes(notes: string[] | undefined): string[] {
+  if (!notes?.length) return [];
+  return normalizeInvoiceNoteLines(notes).filter((note) => {
+    const u = note.toLocaleUpperCase('tr-TR');
+    if (/^#\s*YALNIZ/i.test(note)) return false;
+    if (/TOPLAM\s+KAP|BR[UÜ]T\s*A|NET\s*A|PE[SŞ][Iİ]N\s*[OÖ]DEME|ÖDEME\s*[SŞ]EKL|ODEME\s*SEKL|TA[SŞ]IMA\s*[SŞ]EKL|TESL[Iİ]M\s*[SŞ]EKL/i.test(u)) {
+      return false;
+    }
+    if (/SATIRDAK[İI][\s\S]*TEDAR|VERG[İI]\s*NO\s*[:：]?\s*\d{10,11}/i.test(u)) return false;
+    if (/^(TURKEY|TÜRKİYE|FRANCE|GERMANY|ITALY|CHINA|SPAIN|POLAND|INDIA|ROMANIA|MOROCCO|SERBIA|INDONESIA|U\.K)\s*$/i.test(note)) {
+      return false;
+    }
+    return true;
+  });
+}
+
+/** Note içinden "N. SATIRDAKİ … TEDARİK … VERGİ NO" kalıplarını çıkar (imalatçı / yardımcı). */
 export function extractTedarikHits(notesText: string): TedarikHit[] {
   if (!notesText.trim()) return [];
   const upper = upperTr(notesText);
@@ -129,42 +129,20 @@ export function extractTedarikHits(notesText: string): TedarikHit[] {
   return hits;
 }
 
-function resolveKapKg(norm: NormalizedDeclaration, notesText: string): string {
-  const fromPkg = buildKapKgLine(norm.packageInfo ?? {});
-  if (fromPkg) return fromPkg;
-
-  const upper = upperTr(notesText);
-  const kap = upper.match(/TOPLAM\s+KAP\s*[:：]?\s*([0-9][0-9.\s,]*)/i)?.[1]
-    ?? upper.match(/TOPLAM\s+([0-9][0-9.\s,]*)\s*KAP/i)?.[1];
-  const brut = upper.match(/BR[UÜ]T\s*(?:KG|AĞIRLIK)?\s*[:：]?\s*([0-9][0-9.\s,]*)/i)?.[1];
-  const net = upper.match(/NET\s*(?:KG|AĞIRLIK)?\s*[:：]?\s*([0-9][0-9.\s,]*)/i)?.[1];
-
-  const parseTr = (raw?: string): number | undefined => {
-    if (!raw) return undefined;
-    const t = raw.replace(/\s/g, '');
-    const normalized = t.includes(',')
-      ? t.replace(/\./g, '').replace(',', '.')
-      : t.replace(/\./g, '');
-    const n = Number(normalized);
-    return Number.isFinite(n) ? n : undefined;
-  };
-
-  return buildKapKgLine({
-    totalPackage: parseTr(kap),
-    grossKg: parseTr(brut),
-    netKg: parseTr(net),
-  });
-}
-
-/** Eski/eksik draft: yalnızca TOPLAM KAP satırı → şablon yeniden üretilsin. */
+/**
+ * Draft açıklamayı ez: yalnız TOPLAM satırı veya eski üretilmiş şablon.
+ * Gerçek fatura notu / kullanıcı düzenlemesi korunur.
+ */
 export function isTotalsOnlyAciklama(text: string): boolean {
   const t = text.trim();
   if (!t) return true;
+  // Eski FE şablonu: "4. SATIRDAKİ … TEDARİK …" + isteğe bağlı TOPLAM satırı
+  if (/^4\.\s*SATIRDAK[İI]\s+ÜRÜNLER[\s\S]*TEDAR[İI]K\s+ED[İI]LM/i.test(t)) return true;
   if (/SATIRDAK[İI]|TEDAR[İI]K|VERG[İI]\s*NO/i.test(t)) return false;
   return /^TOPLAM\s+.+(KAP|BR[UÜ]T|NET)/i.test(t) && !t.includes('\n');
 }
 
-/** Seçili fatura özetinden aynı şablon (ham fatura notu dökümü yok). */
+/** Seçili fatura özetinden açıklama = ham invoiceNotes. */
 export function buildFaturaAciklamasiFromSummary(summary: {
   sellerName?: string;
   sellerTaxId?: string;
@@ -174,82 +152,10 @@ export function buildFaturaAciklamasiFromSummary(summary: {
   lineCount?: number;
   invoiceNotes?: string[];
 }): string {
-  const notesText = (summary.invoiceNotes ?? [])
-    .map((item) => String(item ?? '').replace(/-{4,}/g, ' ').replace(/[^\S\n]+/g, ' ').trim())
-    .filter(Boolean)
-    .join(' | ');
-  const lines: string[] = [];
-  const sellerUnvan = String(summary.sellerName ?? '').trim();
-  const sellerVkn = String(summary.sellerTaxId ?? '').replace(/\D/g, '');
-  const lineNos = summary.lineCount && summary.lineCount > 0
-    ? Array.from({ length: summary.lineCount }, (_, i) => i + 1)
-    : [];
-
-  const tedarikHits = extractTedarikHits(notesText);
-  for (const hit of tedarikHits) {
-    const unvan = hit.unvan || sellerUnvan;
-    const vkn = hit.vergiNo || sellerVkn;
-    const nos = hit.lineNos.length ? hit.lineNos : lineNos;
-    if (!unvan && !vkn) continue;
-    lines.push(buildTedarikLine(nos, unvan, vkn));
-  }
-  if (!lines.length && (sellerUnvan || sellerVkn)) {
-    lines.push(buildTedarikLine(lineNos, sellerUnvan, sellerVkn));
-  }
-
-  let totals = buildKapKgLine({
-    totalPackage: summary.totalPackage,
-    grossKg: summary.grossKg,
-    netKg: summary.netKg,
-  });
-  if (!totals && notesText) {
-    totals = resolveKapKg({ packageInfo: {} } as NormalizedDeclaration, notesText);
-  }
-  if (totals) lines.push(totals);
-
-  for (const free of freeFormInvoiceNotes(summary.invoiceNotes)) {
-    lines.push(free);
-  }
-
-  return lines.join('\n');
+  return formatInvoiceNotesAsAciklama(summary.invoiceNotes);
 }
 
-/**
- * Yazım “Fatura açıklaması” — örnek HTML cümle şekli ve sırası:
- * 1) 4. SATIRDAKİ ÜRÜNLER …'DEN TEDARİK EDİLMİŞTİR. VERGİ NO: …
- * 2) TOPLAM N KAP · BRÜT KG: … · NET KG: …
- */
+/** Normalize / beyanname açıklama = ham invoiceNotes (şablon yok). */
 export function buildFaturaAciklamasi(norm: NormalizedDeclaration): string {
-  const notesText = joinedNotes(norm);
-  const lines: string[] = [];
-  const sellerUnvan = String(norm.parties?.seller?.name ?? '').trim();
-  const sellerVkn = String(norm.parties?.seller?.taxNo ?? '').replace(/\D/g, '');
-  const lineNos = allLineNos(norm);
-
-  const tedarikHits = extractTedarikHits(notesText);
-  for (const hit of tedarikHits) {
-    const unvan = hit.unvan || sellerUnvan;
-    const vkn = hit.vergiNo || sellerVkn;
-    const nos = hit.lineNos.length ? hit.lineNos : lineNos;
-    if (!unvan && !vkn) continue;
-    lines.push(buildTedarikLine(nos, unvan, vkn));
-  }
-
-  // Note’ta tedarik yoksa: Firma (gönderici) unvan + VKN ile HTML şablon satırı
-  if (!lines.length && (sellerUnvan || sellerVkn)) {
-    const foreign = (norm.goodsLines ?? [])
-      .filter((g) => g.manufacturerType === 'T')
-      .map((g) => g.lineNo)
-      .filter((n): n is number => typeof n === 'number' && n > 0);
-    lines.push(buildTedarikLine(foreign.length ? foreign : lineNos, sellerUnvan, sellerVkn));
-  }
-
-  const totals = resolveKapKg(norm, notesText);
-  if (totals) lines.push(totals);
-
-  for (const free of freeFormInvoiceNotes(norm.invoiceNotes)) {
-    lines.push(free);
-  }
-
-  return lines.join('\n');
+  return formatInvoiceNotesAsAciklama(norm.invoiceNotes);
 }

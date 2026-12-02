@@ -75,7 +75,7 @@ Ayarlar › İhracat Excel Aktarımı  →  K (kap cinsi) + W (ambalaj) kolonlar
 |---|---|---|---|
 | **2** | Note’ta `… VE …` + satır listesi; unvan 80+ karakter | Liste satırlarına lokal imalatçı; listedekiler dışındaki TR satırlara `globalTax` **yayılmaz** | `TEST-9-liste.xml` → `liveVerifyMadde2Test9.ts` |
 | **1** | Aynı beyannamede birden fazla XML, her birinde kendi imalatçı notu | Extract belge-yerel; stack merge `manufacturerNo` ezmez; VKN→Evrim lookup extract’te | `TEST-7-eltas.xml` + `TEST-8-astor.xml` → `liveVerifyMadde1Test7Test8.ts` |
-| **3** | Note’ta satır sonu + `#DOVIZ` / `OK` | Parser LF korur; tüm note saklanır; kap/tedarik dışı serbest notlar (`#DOVIZ`, `OK` dahil) `faturaAciklamasi` sonuna eklenir | `TEST-2-cok-satirli-not.xml` → `liveVerifyMadde3Test2.ts` |
+| **3** | Note’ta satır sonu + `#DOVIZ` / `OK` | Parser LF korur; tüm note saklanır; **fatura açıklaması = ham `invoiceNotes`** (eski “4. SATIRDAKİ…” şablon yok) | `TEST-2-cok-satirli-not.xml` → `liveVerifyMadde3Test2.ts` |
 | **UI bağ** | Kalemde `manufacturerNo` doğru ama yalnız kod görünür | Göndericiden farklı Evrim ID’ler için unvan `/api/evrim-lookup/gonderen` ile çözülür → `3216 – ASTOR…` | Yazım `IHR-2026-0010` (Madde 1 dosyası) |
 
 #### Madde 2 — VE / satır listesi + uzun unvan (`0c2279a`)
@@ -103,19 +103,20 @@ Ayarlar › İhracat Excel Aktarımı  →  K (kap cinsi) + W (ambalaj) kolonlar
 
 **Doğrulama:** TEST-8 satır1 → ASTOR; TEST-7 satır1 → ELTAŞ; stack sonrası kaydırılmış ELTAŞ satırı hâlâ ELTAŞ.
 
-#### Madde 3 — Note LF + serbest notlar açıklamada (`4258268`)
+#### Madde 3 — Note LF + açıklama = ham fatura notu (`4258268` + sonraki politika)
 
-**Kök neden:** Note normalize `\s+` ile tüm whitespace’i (LF dahil) tek boşluğa indiriyordu; çok satırlı serbest not tek satıra yığılıyordu. `#DOVIZ` / kısa `OK` bazı yollarda düşüyor veya açıklamaya taşınmıyordu.
+**Kök neden:** Note normalize `\s+` ile LF’yi öldürüyordu. Ayrıca yazım “Fatura açıklaması” HTML şablonu üretiyordu (`4. SATIRDAKİ ÜRÜNLER … TEDARİK…` + yeniden formatlı TOPLAM KAP); XML’deki gerçek note metni (BANKA, `#DOVIZ`, serbest satırlar) ya düşüyor ya da yanlış cümleyle değiştiriliyordu.
 
 **Müdahale:**
 - `backend/src/modules/extraction/ubl/ublIhracatInvoice.parser.ts`
   - `normalizeInvoiceNoteText` — yalnız **yatay** boşluk sıkıştırılır; `\n` korunur (`[^\S\n]+`).
-  - Tüm `cbc:Note` saklanır (`#DOVIZ` / `OK` dahil); shipment/imalatçı kendi filtrelerini kullanır.
+  - Tüm `cbc:Note` saklanır (`#DOVIZ` / `OK` dahil).
 - `frontend/src/api/adapters/buildFaturaAciklamasi.ts`
-  - `freeFormInvoiceNotes` — kap / ödeme / taşıma / tedarik-VKN / yalnız ülke adı dışı notları alır; LF korunur; `#DOVIZ…` ve `OK` **dahil** edilip `faturaAciklamasi` sonuna eklenir.
-- Unit: `frontend/src/api/adapters/buildFaturaAciklamasi.test.ts`.
+  - `formatInvoiceNotesAsAciklama` / `buildFaturaAciklamasi*` → **yalnız** `invoiceNotes` birleşimi (`\n`); göndericiden uydurma tedarik satırı / şablon TOPLAM **yok**.
+  - `isTotalsOnlyAciklama` eski şablon draft’ını da “ezilebilir” sayar ki ham not yüklensin.
+- Unit: `buildFaturaAciklamasi.test.ts`, `invoiceSummaryOverlay.test.ts`.
 
-**Doğrulama:** TEST-2 parse’da `TEST SATIR BİR\nTEST SATIR İKİ`; `#DOVIZ` ve `OK` `invoiceNotes` içinde.
+**Doğrulama:** TEST-2 parse LF; yazımda açıklama note içeriği (`TOPLAM KAP:1`, `TEST SATIR…`, `#DOVIZ`, `OK`) — uydurma `4. SATIRDAKİ` yok.
 
 #### UI bağ — kalem imalatçı ID → Evrim unvan (`6135b4e`)
 
@@ -162,7 +163,7 @@ Docker içinde: `docker compose -f compose.dev.yaml exec -T backend npx tsx …`
 - Tedarikçiye özel `if (firma === …)` yok.
 - Vision/LLM bu yolda yok.
 - `backend/src/modules/ubl-ihracat/` çıktı (unsigned UBL export); girdi parser’ı `extraction/ubl/` altında.
-- `#DOVIZ` / `OK` parse’da saklanır ve `freeFormInvoiceNotes` ile açıklamaya **eklenir**; kap/tedarik/ödeme etiketli notlar açıklamaya alınmaz.
+- Fatura açıklaması = ham `invoiceNotes` (şablon yok). Kap/kilo alanları ayrı form alanlarında; açıklamaya yeniden formatlanmaz.
 
 ---
 
