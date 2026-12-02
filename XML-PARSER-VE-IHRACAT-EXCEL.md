@@ -103,7 +103,7 @@ Ayarlar › İhracat Excel Aktarımı  →  K (kap cinsi) + W (ambalaj) kolonlar
 
 **Doğrulama:** TEST-8 satır1 → ASTOR; TEST-7 satır1 → ELTAŞ; stack sonrası kaydırılmış ELTAŞ satırı hâlâ ELTAŞ.
 
-#### Madde 3 — Note LF + açıklama = ham fatura notu (`4258268` + sonraki politika)
+#### Madde 3 — Note LF + açıklama = ham fatura notu (`4258268`, politika `f0a2439`)
 
 **Kök neden:** Note normalize `\s+` ile LF’yi öldürüyordu. Ayrıca yazım “Fatura açıklaması” HTML şablonu üretiyordu (`4. SATIRDAKİ ÜRÜNLER … TEDARİK…` + yeniden formatlı TOPLAM KAP); XML’deki gerçek note metni (BANKA, `#DOVIZ`, serbest satırlar) ya düşüyor ya da yanlış cümleyle değiştiriliyordu.
 
@@ -260,5 +260,5 @@ Canlı kontrol (özet):
 - K/W export + `karayolu` normalize + draft Evrim ID: `3da303e`
 - Note VE-list + globalTax kes: `0c2279a`
 - Extract’te belge-yerel imalatçı + VKN lookup: `fa48390`
-- Note LF + `#DOVIZ`/`OK` açıklamada: `4258268`
+- Note LF + `#DOVIZ`/`OK` saklama: `4258268`; açıklama = ham notes (şablon kaldır): `f0a2439`
 - Yazımda kalem imalatçı ID → Evrim unvan bağ: `6135b4e`
