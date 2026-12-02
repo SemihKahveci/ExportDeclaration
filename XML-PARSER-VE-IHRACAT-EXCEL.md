@@ -76,6 +76,7 @@ Ayarlar › İhracat Excel Aktarımı  →  K (kap cinsi) + W (ambalaj) kolonlar
 | **2** | Note’ta `… VE …` + satır listesi; unvan 80+ karakter | Liste satırlarına lokal imalatçı; listedekiler dışındaki TR satırlara `globalTax` **yayılmaz** | `TEST-9-liste.xml` → `liveVerifyMadde2Test9.ts` |
 | **1** | Aynı beyannamede birden fazla XML, her birinde kendi imalatçı notu | Extract belge-yerel; stack merge `manufacturerNo` ezmez; VKN→Evrim lookup extract’te | `TEST-7-eltas.xml` + `TEST-8-astor.xml` → `liveVerifyMadde1Test7Test8.ts` |
 | **3** | Note’ta satır sonu + `#DOVIZ` / `OK` | Parser LF korur; tüm note saklanır; kap/tedarik dışı serbest notlar (`#DOVIZ`, `OK` dahil) `faturaAciklamasi` sonuna eklenir | `TEST-2-cok-satirli-not.xml` → `liveVerifyMadde3Test2.ts` |
+| **UI bağ** | Kalemde `manufacturerNo` doğru ama yalnız kod görünür | Göndericiden farklı Evrim ID’ler için unvan `/api/evrim-lookup/gonderen` ile çözülür → `3216 – ASTOR…` | Yazım `IHR-2026-0010` (Madde 1 dosyası) |
 
 #### Madde 2 — VE / satır listesi + uzun unvan (`0c2279a`)
 
@@ -116,14 +117,28 @@ Ayarlar › İhracat Excel Aktarımı  →  K (kap cinsi) + W (ambalaj) kolonlar
 
 **Doğrulama:** TEST-2 parse’da `TEST SATIR BİR\nTEST SATIR İKİ`; `#DOVIZ` ve `OK` `invoiceNotes` içinde.
 
+#### UI bağ — kalem imalatçı ID → Evrim unvan (`6135b4e`)
+
+**Kök neden:** Parse/extract `manufacturerNo`’yu doğru yazıyordu (örn. ASTOR `3216`, ELTAŞ `3401`). Yazım Kalemler kolonunda unvan `firmaAdByNo[id]` ile gösteriliyordu; bu map **yalnız gönderici eşleşince** dolduruluyordu. Göndericiden farklı satır imalatçılarında map boş → ekranda yalnız `I 3401` / `I 3216` (isim yok). `T 3206 – VEKMAR…` görünmesi gönderici olduğu içindi.
+
+**Müdahale:**
+- `frontend/src/pages/BeyannameYazim/ExportWritingPanel.tsx`
+  - Kalemlerdeki sayısal `imalatci` ID’lerinden `firmaAdByNo`’da olmayanlar toplanır.
+  - Her eksik ID için `GET /api/evrim-lookup/gonderen?q=<id>` (Evrim `searchEvrimGonderen` ID skorlu) → `unvan` `firmaAdByNo`’ya yazılır.
+  - Gösterim: `ad ? `${id} – ${ad}` : id` (mevcut satır render’ı).
+- API zaten vardı: `backend/.../evrimLookup.controller.ts` `getGonderen` + `evrimVeriTables.searchEvrimGonderen` / `getEvrimFirmaByNo`.
+
+**Doğrulama (yazım UI):** `IHR-2026-0010` → `I 3216 – ASTOR ENERJİ…`, `I 3401 – ELTAŞ TRANSFORMATOR…`; gönderici satırları `T 3206 – VEKMAR…` aynı.
+
 ### 2.6 Doğrulama scriptleri
 
 **Nasıl verify edildi (2026-12-02):**
 1. Docker script: `liveVerifyMadde*.ts` (parse/extract + Evrim lookup).
 2. **Site yolu:** API ile yeni talep + `E_INVOICE_XML` upload (Dosya Takip ile aynı endpoint) → idp-worker process → normalize → Beyanname Yazım UI.
    - Madde 2: `IHR-2026-0009` — kalem 2/5 `I 3212` (BARTEK), diğer TR `I 3206` (gönderen).
-   - Madde 1: `IHR-2026-0010` (TEST-8+7) — `I 3216` (ASTOR) ve `I 3401` (ELTAŞ) birlikte.
+   - Madde 1: `IHR-2026-0010` (TEST-8+7) — `I 3216 – ASTOR…` ve `I 3401 – ELTAŞ…` (unvan bağından sonra).
    - Madde 3: `IHR-2026-0011` — fatura açıklamasında `TEST SATIR BİR\\n…`, `#DOVIZ…`, `OK`.
+   - UI bağ: aynı `0010` dosyasında kod-only → `id – unvan` (`6135b4e`).
 3. **Dikkat:** Kod değişince `idp-worker` restart edilmezse eski extract kalır; upload sonrası yanlış sonuç görülebilir. Reprocess: `POST …/documents/:id/process` + normalize.
 
 ```powershell
@@ -232,8 +247,9 @@ Canlı kontrol (özet):
 1. **XML yanlış / eksik alan** → `ublIhracatInvoice.parser.ts` + `ublIhracatNoteRules.ts` + `invoiceXml.extractor.ts`
 2. **XML var ama PDF kazanıyor** → `sourcePriority.rules.ts` / F6 resolution
 3. **Yazımda XML chip boş** → `invoiceSummary.ts` + `document.service` (listDocuments / document-summaries)
-4. **Excel K/W yanlış veya boş** → önce Ayarlar kaydı; sonra `resolveKapAmbalajForExport` (gönderen no + taşıma normalize); sonra `declarationWorkbook.ts`
-5. **Kod değişti, Excel eski** → backend restart
+4. **Kalemde imalatçı yalnız kod, unvan yok** → `ExportWritingPanel` `firmaAdByNo` + `/api/evrim-lookup/gonderen?q=<id>` (parse OK olabilir)
+5. **Excel K/W yanlış veya boş** → önce Ayarlar kaydı; sonra `resolveKapAmbalajForExport` (gönderen no + taşıma normalize); sonra `declarationWorkbook.ts`
+6. **Kod değişti, Excel eski** → backend restart; XML extract eskiyse `idp-worker` restart + reprocess
 
 ---
 
@@ -244,3 +260,4 @@ Canlı kontrol (özet):
 - Note VE-list + globalTax kes: `0c2279a`
 - Extract’te belge-yerel imalatçı + VKN lookup: `fa48390`
 - Note LF + `#DOVIZ`/`OK` açıklamada: `4258268`
+- Yazımda kalem imalatçı ID → Evrim unvan bağ: `6135b4e`
