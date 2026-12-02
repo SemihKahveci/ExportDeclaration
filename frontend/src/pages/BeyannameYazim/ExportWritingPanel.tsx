@@ -534,6 +534,8 @@ export default function ExportWritingPanel({
   const dovizChanged = Boolean(touched['Döviz Cinsi']) && Boolean(displayDoviz) && Boolean(parsedDoviz) && displayDoviz !== parsedDoviz;
   const kalemlerTamam = lineItems.length > 0 && sorunluIndexes.size === 0;
   const faturaCurrency = displayDoviz || fv(fieldValues, 'Döviz Cinsi') || 'EUR';
+  // Kalem footer dövizi chip overlay'ine bağlı olmasın → memo kırılmasın.
+  const kalemFaturaCurrency = fv(fieldValues, 'Döviz Cinsi') || doviz || 'EUR';
   // Footer karşılaştırması tüm kalemler × birleşik fatura toplamı (HTML FTOP)
   const faturaToplam = parseTrNumber(fv(fieldValues, 'Toplam Fatura Bedeli'));
 
