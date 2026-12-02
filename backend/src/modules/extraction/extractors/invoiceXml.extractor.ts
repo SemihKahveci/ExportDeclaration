@@ -4,6 +4,7 @@ import { DocumentType } from "../../../common/enums/documentType.js";
 import type { ExtractedSource } from "../../normalization/normalizedDeclaration.types.js";
 import { CandidateExtractionStatus, type CandidateExtractionEnvelope } from "../../idp/domain/candidateExtraction.types.js";
 import { ClassifiedDocumentType } from "../../idp/domain/segmentClassification.types.js";
+import { lookupEvrimFirmaNoByVkn } from "../../export-code-tables/evrimVeriTables.js";
 import { parseUblIhracatInvoiceXml } from "../ubl/ublIhracatInvoice.parser.js";
 import { buildUblIhracatFieldCandidates, ublParsedToExtractedData } from "../ubl/ublIhracatFieldCandidates.js";
 import { decodeUblXmlBuffer } from "../ubl/ublXmlTextEncoding.js";
@@ -25,8 +26,14 @@ export async function extractInvoiceXml(filePath: string): Promise<InvoiceXmlExt
 
   const xml = await readXmlText(filePath);
   const parsed = parseUblIhracatInvoiceXml(xml);
-  const data = ublParsedToExtractedData(parsed);
-  const fieldCandidates = buildUblIhracatFieldCandidates(parsed);
+  // İmalatçı: bu belgenin notları + kendi satır nosu. VKN→Evrim lookup burada yapılır;
+  // çoklu XML birleşiminde yeniden note+global satır ile koşulmaz.
+  const ublOptions = {
+    senderEvrimId: lookupEvrimFirmaNoByVkn(parsed.seller?.taxNo, parsed.seller?.name),
+    lookupManufacturer: (taxNo: string, nameHint?: string) => lookupEvrimFirmaNoByVkn(taxNo, nameHint),
+  };
+  const data = ublParsedToExtractedData(parsed, ublOptions);
+  const fieldCandidates = buildUblIhracatFieldCandidates(parsed, ublOptions);
 
   const candidateExtraction: CandidateExtractionEnvelope = {
     version: "1",

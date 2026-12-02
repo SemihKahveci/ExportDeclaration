@@ -109,15 +109,24 @@ function normalizeGoodsLine(row: Record<string, unknown>, fallbackLineNo: number
   };
 }
 
+/** Çoklu fatura notlarını birleştir (açıklama için). İmalatçı bu notlardan yeniden çözülmez. */
 function resolveInvoiceNotes(sources: ExtractedSource[]): string[] {
+  const collected: string[] = [];
+  const seen = new Set<string>();
   for (const sourceType of sourcePriorityRules.invoiceNotes ?? ["E_INVOICE_XML", "INVOICE", "EXPORT_INVOICE"]) {
     const matches = sources.filter((x) => x.type === sourceType);
     for (const source of matches) {
       const raw = source.data?.invoiceNotes;
       if (!Array.isArray(raw)) continue;
-      const notes = raw.map((item) => String(item ?? "").trim()).filter(Boolean);
-      if (notes.length > 0) return notes;
+      for (const item of raw) {
+        const note = String(item ?? "").trim();
+        if (!note || seen.has(note)) continue;
+        seen.add(note);
+        collected.push(note);
+      }
     }
+    // Öncelik tipinde not bulunduysa alt tiplere inme (XML varken PDF notu ekleme)
+    if (collected.length > 0) return collected;
   }
   return [];
 }
