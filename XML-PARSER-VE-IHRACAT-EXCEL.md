@@ -67,7 +67,17 @@ Ayarlar › İhracat Excel Aktarımı  →  K (kap cinsi) + W (ambalaj) kolonlar
 - Teslim şekli, taşıma kodu (UNECE → Karayolu/…)
 - Note’lardan: toplam kap, kap cinsi, brüt/net kg, ödeme, banka, menşe, imalatçı vb.
 
-### 2.5 Doğrulama scriptleri
+### 2.5 Note / imalatçı edge-case’ler (PDF “Bulduk, yapmadık”)
+
+| Madde | Senaryo | Davranış | Fixture / verify |
+|---|---|---|---|
+| **2** | Note’ta `… VE …` + satır no listesi; unvan 80+ karakter | Liste satırlarına lokal imalatçı; diğer TR satırlara `globalTax` **yayılmaz** | `TEST-9-*.xml` → `liveVerifyMadde2.ts` |
+| **1** | Aynı beyannamede birden fazla XML, her birinde kendi imalatçı notu | Extract’te belge-yerel satır no; stack merge önceki atamaları ezmez; VKN lookup extract’te | `TEST-7` + `TEST-8` → `liveVerifyMadde1.ts` |
+| **3** | Note’ta satır sonu + `#DOVIZ` / `OK` satırları | Parser LF korur; `#DOVIZ…` / yalnız `OK` şablona girmez; diğer serbest notlar `faturaAciklamasi` sonuna eklenir | `TEST-2-*.xml` → `liveVerifyMadde3.ts` |
+
+Kod: `ublIhracatNoteRules.ts` (`extractSatirManufacturerAssignments`), `invoiceXml.extractor.ts` (VKN lookup), `ublIhracatInvoice.parser.ts` (`normalizeInvoiceNoteText`), `buildFaturaAciklamasi.ts` (`freeFormInvoiceNotes`).
+
+### 2.6 Doğrulama scriptleri
 ```powershell
 # Not / shipment kuralları
 npx tsx backend/scripts/evrim-excel/verifyUblNoteShipmentRules.ts
@@ -75,15 +85,21 @@ npx tsx backend/scripts/evrim-excel/verifyUblNoteShipmentRules.ts
 # Encoding
 npx tsx backend/scripts/ubl-ihracat/verifyUblXmlTextEncoding.ts
 
-# Paket golden (varsa)
-npx tsx backend/scripts/evrim-excel/verifyUblPaketGolden.ts
+# Edge-case (Madde 1–3 birlikte)
+npx tsx backend/scripts/ubl-ihracat/verifyUblNoteManufacturerEdgeCases.ts
+
+# Live (Docker backend; phase=all hepsini çalıştırır)
+npx tsx backend/scripts/ubl-ihracat/liveVerifyMadde2.ts
+npx tsx backend/scripts/ubl-ihracat/liveVerifyMadde1.ts
+npx tsx backend/scripts/ubl-ihracat/liveVerifyMadde3.ts
 ```
 Docker içinde: `docker compose -f compose.dev.yaml exec -T backend npx tsx …`
 
-### 2.6 Bilinçli sınırlar
+### 2.7 Bilinçli sınırlar
 - Tedarikçiye özel `if (firma === …)` yok.
 - Vision/LLM bu yolda yok.
 - `backend/src/modules/ubl-ihracat/` çıktı (unsigned UBL export); girdi parser’ı `extraction/ubl/` altında.
+- `#DOVIZ` / yalnız `OK` note satırları fatura açıklama şablonuna **bilinçli** alınmaz; diğer serbest note satırları eklenir.
 
 ---
 
