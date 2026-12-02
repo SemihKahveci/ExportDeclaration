@@ -242,9 +242,61 @@ export function applyNoteOriginRules(invoice: UblParsedInvoice): UblParsedInvoic
   return { ...invoice, goodsLines: lines };
 }
 
+/** "2 VE 5" / "1.2.3" / "1, 3" → satır numaraları. */
+export function parseSatirNumberList(raw: string): number[] {
+  return raw
+    .split(/\s*(?:VE|,|\/|\.)\s*/i)
+    .map((part) => Number(part.trim()))
+    .filter((n) => Number.isFinite(n) && n > 0);
+}
+
+/**
+ * Notlardan satır-yerel imalatçı VKN eşlemesi.
+ * Destek: "1. SATIRDAKİ … VERGİ NO: …", "2 VE 5. SATIRDAKİ …", "1-5 … VKN", "1.2.3.SATIRDAKİ …".
+ * Uzun unvan ile VKN arası mesafe sınırlı değil — VERGİ NO çapası kullanılır.
+ */
+export function extractSatirManufacturerAssignments(
+  notesText: string
+): Map<number, { taxNo: string; name?: string }> {
+  const upper = softUpper(notesText);
+  const rangeAssignments = new Map<number, { taxNo: string; name?: string }>();
+
+  // Evax tarzı: "1-5 ... VKN"
+  const rangeRe = /(\d+)\s*[-–]\s*(\d+)[\s\S]{0,200}?(\d{10,11})/g;
+  for (const m of upper.matchAll(rangeRe)) {
+    const from = Number(m[1]);
+    const to = Number(m[2]);
+    const taxNo = m[3]!;
+    for (let i = from; i <= to; i++) rangeAssignments.set(i, { taxNo });
+  }
+
+  // "2 VE 5. SATIRDAKİ ÜRÜNLER … VERGİ NO: 1421422185"
+  // "1.2.3.4.5.SATIRDAKİ ... 1400384363" / "6.SATIRDAKİ ... VERGİ NO"
+  const satirRe =
+    /(\d+(?:\s*(?:VE|,|\/|\.)\s*\d+)*)\s*\.?\s*SATIR(?:DAK[İI]|LAR(?:DA)?)([\s\S]{0,400}?)(?:VERG[İI]\s*NO\s*[:：]?\s*)?(\d{10,11})/gi;
+  for (const m of upper.matchAll(satirRe)) {
+    const nums = parseSatirNumberList(m[1]!);
+    const taxNo = m[3]!;
+    const nameChunk = String(m[2] ?? "")
+      .replace(/ÜRÜNLER(?:[İI])?/gi, " ")
+      .replace(/TEDAR[İI]K[\s\S]*$/i, " ")
+      .replace(/[''`]?DEN\s*$/i, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    for (const n of nums) {
+      rangeAssignments.set(n, { taxNo, ...(nameChunk ? { name: nameChunk } : {}) });
+    }
+  }
+
+  return rangeAssignments;
+}
+
 /**
  * İmalatçı tipi: menşe TR → I, değilse T.
- * İmalatçı ID: T → sender; I + notta VKN → lookup; yoksa sender.
+ * İmalatçı ID: T → sender; I + notta satır-yerel VKN → lookup; yoksa sender.
+ *
+ * Önemli: Bu kural **tek faturanın** invoiceNotes + kendi lineNo’su ile çalışır.
+ * Çoklu XML birleştirilmiş not / global satır sırası ile yeniden koşulmamalı.
  */
 export function applyManufacturerRules(
   invoice: UblParsedInvoice,
@@ -256,35 +308,11 @@ export function applyManufacturerRules(
   const withOrigin = applyNoteOriginRules(invoice).goodsLines;
   const notes = invoice.invoiceNotes.join(" | ");
   const upperNotes = softUpper(notes);
+  const rangeAssignments = extractSatirManufacturerAssignments(notes);
 
-  // Evax tarzı: "1-5 ... VKN" satır aralıkları
-  const rangeAssignments = new Map<number, { taxNo: string; name?: string }>();
-  const rangeRe =
-    /(\d+)\s*[-–]\s*(\d+)[^\d]{0,40}?(\d{10,11})/g;
-  for (const m of upperNotes.matchAll(rangeRe)) {
-    const from = Number(m[1]);
-    const to = Number(m[2]);
-    const taxNo = m[3]!;
-    for (let i = from; i <= to; i++) rangeAssignments.set(i, { taxNo });
-  }
-  // "1.2.3.4.5.SATIRDAKİ ... 1400384363" / "6.SATIRDAKİ ... 8371251344"
-  const satirRe = /(\d+(?:\s*[./]\s*\d+)*)\s*\.?\s*SATIR(?:DAK[İI]|LAR(?:DA)?)[^\d]{0,80}?(\d{10,11})/g;
-  for (const m of upperNotes.matchAll(satirRe)) {
-    const nums = m[1]!.split(/[./]/).map((n) => Number(n.trim())).filter((n) => Number.isFinite(n) && n > 0);
-    for (const n of nums) rangeAssignments.set(n, { taxNo: m[2]! });
-  }
-  // Tek satır VKN
-  const singleLineRe = /(?:^|\D)(\d+)\s*[.)\-]?\s*[^\d]{0,60}?(\d{10,11})/g;
-  for (const m of upperNotes.matchAll(singleLineRe)) {
-    const lineNo = Number(m[1]);
-    if (lineNo >= 1 && lineNo <= withOrigin.length && !rangeAssignments.has(lineNo)) {
-      rangeAssignments.set(lineNo, { taxNo: m[2]! });
-    }
-  }
-
-  // Tek imalatçı VKN (PAG tarzı) — tip I iken kullanılır
+  // Tek imalatçı VKN (PAG tarzı) — yalnız hiç satır ataması yoksa tip I satırlara
   const globalTax = upperNotes.match(/VERG[İI]\s*NO\s*[:：]?\s*(\d{10,11})/)?.[1]
-    ?? upperNotes.match(/\b(\d{10,11})\b/)?.[1];
+    ?? (rangeAssignments.size === 0 ? upperNotes.match(/\b(\d{10,11})\b/)?.[1] : undefined);
 
   return withOrigin.map((line) => {
     const countryNo = mapEvrimCountryNo(line.origin);
@@ -293,6 +321,7 @@ export function applyManufacturerRules(
 
     if (manufacturerType === "I") {
       const assigned = rangeAssignments.get(line.lineNo);
+      // Satır listesi varsa yalnız listedekilere yaz — diğer TR satırlara globalTax yayma (TEST-9).
       const taxNo = assigned?.taxNo ?? (rangeAssignments.size === 0 ? globalTax : undefined);
       if (taxNo && options.lookupManufacturer) {
         const found = options.lookupManufacturer(taxNo, assigned?.name);
