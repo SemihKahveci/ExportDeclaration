@@ -14,6 +14,17 @@ function decodeXml(text: string): string {
   );
 }
 
+/** Note metni: satır sonlarını koru; yalnız yatay boşlukları sıkıştır. */
+export function normalizeInvoiceNoteText(text: string): string {
+  return decodeXml(text)
+    .replace(/\r\n/g, "\n")
+    .replace(/\r/g, "\n")
+    .replace(/[^\S\n]+/g, " ")
+    .replace(/ *\n */g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 function textOf(block: string, localName: string): string | undefined {
   const re = new RegExp(`<(?:[A-Za-z0-9_]+:)?${localName}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/(?:[A-Za-z0-9_]+:)?${localName}>`, "i");
   const m = block.match(re);
@@ -161,17 +172,20 @@ export function parseUblIhracatInvoiceXml(xml: string): UblParsedInvoice {
   const lineBlocks = allBlocks(xml, "InvoiceLine");
   const goodsLines = lineBlocks.map((block, index) => parseLine(block, index));
 
+  // Tüm note'lar saklanır (#DOVIZ / kısa "OK" dahil) — shipment/imalatçı parse kendi filtrelerini kullanır.
   const invoiceNotes = allBlocks(xml, "Note")
-    .map((block) => textOf(block, "Note") ?? block.replace(/<[^>]+>/g, "").trim())
-    .map((n) => decodeXml(n).replace(/\s+/g, " ").trim())
-    .filter((n) => n && !n.startsWith("#DOVIZ") && n.length > 2);
+    .map((block) => {
+      const inner = textOf(block, "Note") ?? block.replace(/^<[^>]+>/, "").replace(/<\/[^>]+>$/, "").replace(/<[^>]+>/g, "");
+      return normalizeInvoiceNoteText(inner);
+    })
+    .filter(Boolean);
 
   // Root-level notes only: Notes that appear before first InvoiceLine
   const beforeLines = xml.split(/<(?:[A-Za-z0-9_]+:)?InvoiceLine\b/i)[0] ?? xml;
   const rootNotes = allBlocks(beforeLines, "Note")
     .map((block) => {
       const inner = block.replace(/^<[^>]+>/, "").replace(/<\/[^>]+>$/, "");
-      return decodeXml(inner.replace(/<[^>]+>/g, "").trim()).replace(/\s+/g, " ").trim();
+      return normalizeInvoiceNoteText(inner.replace(/<[^>]+>/g, ""));
     })
     .filter(Boolean);
 

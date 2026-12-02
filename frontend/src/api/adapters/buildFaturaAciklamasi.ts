@@ -48,9 +48,29 @@ type TedarikHit = { lineNos: number[]; unvan: string; vergiNo: string };
 
 function joinedNotes(norm: NormalizedDeclaration): string {
   return (norm.invoiceNotes ?? [])
-    .map((item) => String(item ?? '').replace(/-{4,}/g, ' ').replace(/\s+/g, ' ').trim())
+    .map((item) => String(item ?? '').replace(/-{4,}/g, ' ').replace(/[^\S\n]+/g, ' ').trim())
     .filter(Boolean)
     .join(' | ');
+}
+
+/** Kap/tedarik/ödeme/ülke etiketi dışı serbest notlar (LF korunur). */
+export function freeFormInvoiceNotes(notes: string[] | undefined): string[] {
+  if (!notes?.length) return [];
+  return notes
+    .map((item) => String(item ?? '').replace(/-{4,}/g, ' ').replace(/[^\S\n]+/g, ' ').trim())
+    .filter(Boolean)
+    .filter((note) => {
+      const u = note.toLocaleUpperCase('tr-TR');
+      if (/^#\s*YALNIZ/i.test(note)) return false;
+      if (/TOPLAM\s+KAP|BR[UÜ]T\s*A|NET\s*A|PE[SŞ][Iİ]N\s*[OÖ]DEME|ÖDEME\s*[SŞ]EKL|ODEME\s*SEKL|TA[SŞ]IMA\s*[SŞ]EKL|TESL[Iİ]M\s*[SŞ]EKL/i.test(u)) {
+        return false;
+      }
+      if (/SATIRDAK[İI][\s\S]*TEDAR|VERG[İI]\s*NO\s*[:：]?\s*\d{10,11}/i.test(u)) return false;
+      if (/^(TURKEY|TÜRKİYE|FRANCE|GERMANY|ITALY|CHINA|SPAIN|POLAND|INDIA|ROMANIA|MOROCCO|SERBIA|INDONESIA|U\.K)\s*$/i.test(note)) {
+        return false;
+      }
+      return true;
+    });
 }
 
 function allLineNos(norm: NormalizedDeclaration): number[] {
@@ -66,9 +86,12 @@ export function extractTedarikHits(notesText: string): TedarikHit[] {
   const hits: TedarikHit[] = [];
 
   const fullRe =
-    /(\d+(?:\s*[./]\s*\d+)*)\s*\.?\s*SATIR(?:DAK[İI]|LAR(?:DA)?)\s*(?:ÜRÜNLER(?:[İI])?)?\s+(.+?)(?:'DEN|’DEN|DEN)\s+TEDAR[İI]K\s+ED[İI]LM[İI][ŞS]T[İI]R\.?\s*(?:VERG[İI]\s*NO\s*[:：]?\s*(\d{10,11}))?/gi;
+    /(\d+(?:\s*(?:VE|,|\/|\.)\s*\d+)*)\s*\.?\s*SATIR(?:DAK[İI]|LAR(?:DA)?)\s*(?:ÜRÜNLER(?:[İI])?)?\s+(.+?)(?:'DEN|’DEN|DEN)\s+TEDAR[İI]K\s+ED[İI]LM[İI][ŞS]T[İI]R\.?\s*(?:VERG[İI]\s*NO\s*[:：]?\s*(\d{10,11}))?/gi;
   for (const m of upper.matchAll(fullRe)) {
-    const lineNos = m[1]!.split(/[./]/).map((n) => Number(n.trim())).filter((n) => Number.isFinite(n) && n > 0);
+    const lineNos = m[1]!
+      .split(/\s*(?:VE|,|\/|\.)\s*/i)
+      .map((n) => Number(n.trim()))
+      .filter((n) => Number.isFinite(n) && n > 0);
     const unvan = String(m[2] ?? '').replace(/\s+/g, ' ').trim();
     const vergiNo = String(m[3] ?? '').replace(/\D/g, '');
     if (unvan || vergiNo) hits.push({ lineNos, unvan, vergiNo });
@@ -85,9 +108,13 @@ export function extractTedarikHits(notesText: string): TedarikHit[] {
     hits.push({ lineNos, unvan: '', vergiNo });
   }
 
-  const satirVknRe = /(\d+(?:\s*[./]\s*\d+)*)\s*\.?\s*SATIR(?:DAK[İI]|LAR(?:DA)?)[^\d]{0,100}?(\d{10,11})/g;
+  const satirVknRe =
+    /(\d+(?:\s*(?:VE|,|\/|\.)\s*\d+)*)\s*\.?\s*SATIR(?:DAK[İI]|LAR(?:DA)?)[\s\S]{0,400}?(?:VERG[İI]\s*NO\s*[:：]?\s*)?(\d{10,11})/gi;
   for (const m of upper.matchAll(satirVknRe)) {
-    const lineNos = m[1]!.split(/[./]/).map((n) => Number(n.trim())).filter((n) => Number.isFinite(n) && n > 0);
+    const lineNos = m[1]!
+      .split(/\s*(?:VE|,|\/|\.)\s*/i)
+      .map((n) => Number(n.trim()))
+      .filter((n) => Number.isFinite(n) && n > 0);
     hits.push({ lineNos, unvan: '', vergiNo: m[2]! });
   }
 
@@ -148,7 +175,7 @@ export function buildFaturaAciklamasiFromSummary(summary: {
   invoiceNotes?: string[];
 }): string {
   const notesText = (summary.invoiceNotes ?? [])
-    .map((item) => String(item ?? '').replace(/-{4,}/g, ' ').replace(/\s+/g, ' ').trim())
+    .map((item) => String(item ?? '').replace(/-{4,}/g, ' ').replace(/[^\S\n]+/g, ' ').trim())
     .filter(Boolean)
     .join(' | ');
   const lines: string[] = [];
@@ -179,6 +206,10 @@ export function buildFaturaAciklamasiFromSummary(summary: {
     totals = resolveKapKg({ packageInfo: {} } as NormalizedDeclaration, notesText);
   }
   if (totals) lines.push(totals);
+
+  for (const free of freeFormInvoiceNotes(summary.invoiceNotes)) {
+    lines.push(free);
+  }
 
   return lines.join('\n');
 }
@@ -215,6 +246,10 @@ export function buildFaturaAciklamasi(norm: NormalizedDeclaration): string {
 
   const totals = resolveKapKg(norm, notesText);
   if (totals) lines.push(totals);
+
+  for (const free of freeFormInvoiceNotes(norm.invoiceNotes)) {
+    lines.push(free);
+  }
 
   return lines.join('\n');
 }

@@ -5,6 +5,7 @@ import {
   buildKapKgLine,
   buildTedarikLine,
   extractTedarikHits,
+  freeFormInvoiceNotes,
   isTotalsOnlyAciklama,
   withDenSuffix,
 } from './buildFaturaAciklamasi';
@@ -79,5 +80,31 @@ assert.match(fromSummary, /^4\. SATIRDAKİ ÜRÜNLER/);
 assert.match(fromSummary, /TOPLAM 28 KAP/);
 assert.doesNotMatch(fromSummary, /BANKA/);
 assert.doesNotMatch(fromSummary, /1\.2\.3\.4\. SATIRDAKİ/);
+
+const veHits = extractTedarikHits(
+  "2 VE 5. SATIRDAKİ ÜRÜNLER BARTEK ELEKTRİK SİSTEMLERİ SAN. VE TİC. A.Ş.'DEN TEDARİK EDİLMİŞTİR. VERGİ NO: 1421422185"
+);
+assert.deepEqual(veHits[0]?.lineNos, [2, 5]);
+assert.equal(veHits[0]?.vergiNo, '1421422185');
+
+const free = freeFormInvoiceNotes([
+  'TOPLAM KAP:1',
+  'TEST SATIR BİR\nTEST SATIR İKİ\n\nTEST SATIR DÖRT',
+  '#DOVIZ TEST',
+  'OK',
+  'PEŞİN ÖDEME',
+]);
+assert.deepEqual(free, ['TEST SATIR BİR\nTEST SATIR İKİ\n\nTEST SATIR DÖRT', '#DOVIZ TEST', 'OK']);
+
+const withFree = buildFaturaAciklamasiFromSummary({
+  sellerName: 'X A.Ş.',
+  sellerTaxId: '1111111111',
+  totalPackage: 1,
+  lineCount: 1,
+  invoiceNotes: ['TEST SATIR BİR\nTEST SATIR İKİ', '#DOVIZ TEST', 'OK', 'TOPLAM KAP:1'],
+});
+assert.match(withFree, /TEST SATIR BİR\nTEST SATIR İKİ/);
+assert.match(withFree, /#DOVIZ TEST/);
+assert.match(withFree, /\nOK(?:\n|$)/);
 
 console.log('buildFaturaAciklamasi.test.ts OK');
