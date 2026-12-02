@@ -1,6 +1,6 @@
 # XML Parser + İhracat Excel Ayarları
 
-Son güncelleme: 2026-11-30  
+Son güncelleme: 2026-12-02  
 Amaç: Bu iki özelliğe dokunan biri, tüm projeyi taramadan **nereye bakacağını**, **ne yaptığını** ve **nasıl test edeceğini** bilsin.  
 Genel ürün / IDP handoff: `.cursor-context.md`.
 
@@ -69,15 +69,57 @@ Ayarlar › İhracat Excel Aktarımı  →  K (kap cinsi) + W (ambalaj) kolonlar
 
 ### 2.5 Note / imalatçı edge-case’ler (PDF “Bulduk, yapmadık”)
 
-| Madde | Senaryo | Davranış | Fixture / verify |
-|---|---|---|---|
-| **2** | Note’ta `… VE …` + satır no listesi; unvan 80+ karakter | Liste satırlarına lokal imalatçı; diğer TR satırlara `globalTax` **yayılmaz** | `TEST-9-*.xml` → `liveVerifyMadde2.ts` |
-| **1** | Aynı beyannamede birden fazla XML, her birinde kendi imalatçı notu | Extract’te belge-yerel satır no; stack merge önceki atamaları ezmez; VKN lookup extract’te | `TEST-7` + `TEST-8` → `liveVerifyMadde1.ts` |
-| **3** | Note’ta satır sonu + `#DOVIZ` / `OK` satırları | Parser LF korur; `#DOVIZ…` / yalnız `OK` şablona girmez; diğer serbest notlar `faturaAciklamasi` sonuna eklenir | `TEST-2-*.xml` → `liveVerifyMadde3.ts` |
+Özet tablo → altında her maddenin **kök neden / müdahale / doğrulama** notu.
 
-Kod: `ublIhracatNoteRules.ts` (`extractSatirManufacturerAssignments`), `invoiceXml.extractor.ts` (VKN lookup), `ublIhracatInvoice.parser.ts` (`normalizeInvoiceNoteText`), `buildFaturaAciklamasi.ts` (`freeFormInvoiceNotes`).
+| Madde | Senaryo | Davranış | Fixture / live verify |
+|---|---|---|---|
+| **2** | Note’ta `… VE …` + satır listesi; unvan 80+ karakter | Liste satırlarına lokal imalatçı; listedekiler dışındaki TR satırlara `globalTax` **yayılmaz** | `TEST-9-liste.xml` → `liveVerifyMadde2Test9.ts` |
+| **1** | Aynı beyannamede birden fazla XML, her birinde kendi imalatçı notu | Extract belge-yerel; stack merge `manufacturerNo` ezmez; VKN→Evrim lookup extract’te | `TEST-7-eltas.xml` + `TEST-8-astor.xml` → `liveVerifyMadde1Test7Test8.ts` |
+| **3** | Note’ta satır sonu + `#DOVIZ` / `OK` | Parser LF korur; tüm note saklanır; kap/tedarik dışı serbest notlar (`#DOVIZ`, `OK` dahil) `faturaAciklamasi` sonuna eklenir | `TEST-2-cok-satirli-not.xml` → `liveVerifyMadde3Test2.ts` |
+
+#### Madde 2 — VE / satır listesi + uzun unvan (`0c2279a`)
+
+**Kök neden:** Note’taki `2 VE 5. SATIRDAKİ … VERGİ NO: …` kalıbı yeterince parse edilmiyordu; ayrıca belgede satır listesi varken `VERGİ NO` / çıplak 10–11 hane `globalTax` olarak **tüm TR menşeli satırlara** yayılıyordu (TEST-9: satır 9 yanlışlıkla BARTEK oluyordu). Uzun unvan + `VERGİ NO` arası mesafe de eski regex’i kırıyordu.
+
+**Müdahale:**
+- `backend/src/modules/extraction/ubl/ublIhracatNoteRules.ts`
+  - `extractSatirManufacturerAssignments` — `1-5 … VKN`, `2 VE 5. SATIRDAKİ … VERGİ NO`, `1.2.3.SATIRDAKİ …` kalıpları; unvan chunk temizliği.
+  - `applyManufacturerRules` — `rangeAssignments.size > 0` iken yalnız listedeki `lineNo`’lara lokal tax; diğer TR satırlara `globalTax` **yok** (`taxNo = assigned ?? (size===0 ? globalTax : undefined)`).
+- FE tarafı (açıklama şablonundaki tedarik satırları): `frontend/src/api/adapters/buildFaturaAciklamasi.ts` → `extractTedarikHits` aynı VE/liste kalıplarını tanır.
+
+**Doğrulama (Docker, Evrim lookup canlı):** satır 2 ve 5 → BARTEK Evrim no; satır 9 → sender (BARTEK değil).
+
+#### Madde 1 — Çoklu XML / belge-yerel imalatçı (`fa48390`)
+
+**Kök neden:** İmalatçı kuralı birleşik note + global satır sırası ile yeniden koşulursa, ikinci faturanın “1. SATIRDAKİ …” notu birinci faturanın kaydırılmış satırını ezebilir / VKN lookup extract sonrası kaybolurdu.
+
+**Müdahale:**
+- `backend/src/modules/extraction/extractors/invoiceXml.extractor.ts`
+  - Her XML için `parse` → `ublParsedToExtractedData` / `buildUblIhracatFieldCandidates` çağrılırken `lookupManufacturer: lookupEvrimFirmaNoByVkn` **burada** verilir.
+  - Yorum kuralı: imalatçı **bu belgenin** notları + kendi `lineNo`’su; çoklu XML birleşiminde note+global satır ile yeniden koşulmaz.
+- `ublIhracatNoteRules.applyManufacturerRules` — tek-fatura sözleşmesi açıklandı (çoklu XML’e karşı).
+- Stack: satırlar birleştirilirken mevcut `manufacturerNo` korunur (yeniden note parse yok) — `liveVerifyMadde1Test7Test8.ts` simüle eder.
+
+**Doğrulama:** TEST-8 satır1 → ASTOR; TEST-7 satır1 → ELTAŞ; stack sonrası kaydırılmış ELTAŞ satırı hâlâ ELTAŞ.
+
+#### Madde 3 — Note LF + serbest notlar açıklamada (`4258268`)
+
+**Kök neden:** Note normalize `\s+` ile tüm whitespace’i (LF dahil) tek boşluğa indiriyordu; çok satırlı serbest not tek satıra yığılıyordu. `#DOVIZ` / kısa `OK` bazı yollarda düşüyor veya açıklamaya taşınmıyordu.
+
+**Müdahale:**
+- `backend/src/modules/extraction/ubl/ublIhracatInvoice.parser.ts`
+  - `normalizeInvoiceNoteText` — yalnız **yatay** boşluk sıkıştırılır; `\n` korunur (`[^\S\n]+`).
+  - Tüm `cbc:Note` saklanır (`#DOVIZ` / `OK` dahil); shipment/imalatçı kendi filtrelerini kullanır.
+- `frontend/src/api/adapters/buildFaturaAciklamasi.ts`
+  - `freeFormInvoiceNotes` — kap / ödeme / taşıma / tedarik-VKN / yalnız ülke adı dışı notları alır; LF korunur; `#DOVIZ…` ve `OK` **dahil** edilip `faturaAciklamasi` sonuna eklenir.
+- Unit: `frontend/src/api/adapters/buildFaturaAciklamasi.test.ts`.
+
+**Doğrulama:** TEST-2 parse’da `TEST SATIR BİR\nTEST SATIR İKİ`; `#DOVIZ` ve `OK` `invoiceNotes` içinde.
 
 ### 2.6 Doğrulama scriptleri
+
+**Nasıl verify edildi:** Bu üç madde için site UI’dan XML yükleme yapılmadı. Doğrulama Docker backend içinde fixture XML + gerçek Evrim VKN lookup ile `liveVerifyMadde*.ts` script’leri üzerinden yapıldı (parse/extract katmanı). UI smoke ayrıca istenirse yazım ekranından aynı fixture’lar yüklenebilir.
+
 ```powershell
 # Not / shipment kuralları
 npx tsx backend/scripts/evrim-excel/verifyUblNoteShipmentRules.ts
@@ -85,13 +127,13 @@ npx tsx backend/scripts/evrim-excel/verifyUblNoteShipmentRules.ts
 # Encoding
 npx tsx backend/scripts/ubl-ihracat/verifyUblXmlTextEncoding.ts
 
-# Edge-case (Madde 1–3 birlikte)
+# Edge-case (Madde 1–3 birlikte, offline assert)
 npx tsx backend/scripts/ubl-ihracat/verifyUblNoteManufacturerEdgeCases.ts
 
-# Live (Docker backend; phase=all hepsini çalıştırır)
-npx tsx backend/scripts/ubl-ihracat/liveVerifyMadde2.ts
-npx tsx backend/scripts/ubl-ihracat/liveVerifyMadde1.ts
-npx tsx backend/scripts/ubl-ihracat/liveVerifyMadde3.ts
+# Live (Docker backend + Evrim tablosu)
+npx tsx backend/scripts/ubl-ihracat/liveVerifyMadde2Test9.ts
+npx tsx backend/scripts/ubl-ihracat/liveVerifyMadde1Test7Test8.ts
+npx tsx backend/scripts/ubl-ihracat/liveVerifyMadde3Test2.ts
 ```
 Docker içinde: `docker compose -f compose.dev.yaml exec -T backend npx tsx …`
 
@@ -99,7 +141,7 @@ Docker içinde: `docker compose -f compose.dev.yaml exec -T backend npx tsx …`
 - Tedarikçiye özel `if (firma === …)` yok.
 - Vision/LLM bu yolda yok.
 - `backend/src/modules/ubl-ihracat/` çıktı (unsigned UBL export); girdi parser’ı `extraction/ubl/` altında.
-- `#DOVIZ` / yalnız `OK` note satırları fatura açıklama şablonuna **bilinçli** alınmaz; diğer serbest note satırları eklenir.
+- `#DOVIZ` / `OK` parse’da saklanır ve `freeFormInvoiceNotes` ile açıklamaya **eklenir**; kap/tedarik/ödeme etiketli notlar açıklamaya alınmaz.
 
 ---
 
