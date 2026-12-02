@@ -118,7 +118,13 @@ Ayarlar › İhracat Excel Aktarımı  →  K (kap cinsi) + W (ambalaj) kolonlar
 
 ### 2.6 Doğrulama scriptleri
 
-**Nasıl verify edildi:** Bu üç madde için site UI’dan XML yükleme yapılmadı. Doğrulama Docker backend içinde fixture XML + gerçek Evrim VKN lookup ile `liveVerifyMadde*.ts` script’leri üzerinden yapıldı (parse/extract katmanı). UI smoke ayrıca istenirse yazım ekranından aynı fixture’lar yüklenebilir.
+**Nasıl verify edildi (2026-12-02):**
+1. Docker script: `liveVerifyMadde*.ts` (parse/extract + Evrim lookup).
+2. **Site yolu:** API ile yeni talep + `E_INVOICE_XML` upload (Dosya Takip ile aynı endpoint) → idp-worker process → normalize → Beyanname Yazım UI.
+   - Madde 2: `IHR-2026-0009` — kalem 2/5 `I 3212` (BARTEK), diğer TR `I 3206` (gönderen).
+   - Madde 1: `IHR-2026-0010` (TEST-8+7) — `I 3216` (ASTOR) ve `I 3401` (ELTAŞ) birlikte.
+   - Madde 3: `IHR-2026-0011` — fatura açıklamasında `TEST SATIR BİR\\n…`, `#DOVIZ…`, `OK`.
+3. **Dikkat:** Kod değişince `idp-worker` restart edilmezse eski extract kalır; upload sonrası yanlış sonuç görülebilir. Reprocess: `POST …/documents/:id/process` + normalize.
 
 ```powershell
 # Not / shipment kuralları
