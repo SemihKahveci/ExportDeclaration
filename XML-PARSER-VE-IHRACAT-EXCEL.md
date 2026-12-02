@@ -75,7 +75,8 @@ Ayarlar › İhracat Excel Aktarımı  →  K (kap cinsi) + W (ambalaj) kolonlar
 |---|---|---|---|
 | **2** | Note’ta `… VE …` + satır listesi; unvan 80+ karakter | Liste satırlarına lokal imalatçı; listedekiler dışındaki TR satırlara `globalTax` **yayılmaz** | `TEST-9-liste.xml` → `liveVerifyMadde2Test9.ts` |
 | **1** | Aynı beyannamede birden fazla XML, her birinde kendi imalatçı notu | Extract belge-yerel; stack merge `manufacturerNo` ezmez; VKN→Evrim lookup extract’te | `TEST-7-eltas.xml` + `TEST-8-astor.xml` → `liveVerifyMadde1Test7Test8.ts` |
-| **3** | Note’ta satır sonu + `#DOVIZ` / `OK` | Parser LF korur; tüm note saklanır; **fatura açıklaması = ham `invoiceNotes`** (eski “4. SATIRDAKİ…” şablon yok) | `TEST-2-cok-satirli-not.xml` → `liveVerifyMadde3Test2.ts` |
+| **3** | Note’ta satır sonu + `#DOVIZ` / `OK` | Parser LF korur; tüm `cbc:Note` saklanır (`#DOVIZ` / `OK` dahil) | `TEST-2-cok-satirli-not.xml` → `liveVerifyMadde3Test2.ts` |
+| **4** | Yazım “Fatura açıklaması” şablonla yanlış geliyor | Şablon yok; alan = ham `invoiceNotes` (`\n` birleşik, LF korunur) | `IHR-2026-0011` + `buildFaturaAciklamasi.test.ts` |
 | **UI bağ** | Kalemde `manufacturerNo` doğru ama yalnız kod görünür | Göndericiden farklı Evrim ID’ler için unvan `/api/evrim-lookup/gonderen` ile çözülür → `3216 – ASTOR…` | Yazım `IHR-2026-0010` (Madde 1 dosyası) |
 
 #### Madde 2 — VE / satır listesi + uzun unvan (`0c2279a`)
@@ -103,20 +104,33 @@ Ayarlar › İhracat Excel Aktarımı  →  K (kap cinsi) + W (ambalaj) kolonlar
 
 **Doğrulama:** TEST-8 satır1 → ASTOR; TEST-7 satır1 → ELTAŞ; stack sonrası kaydırılmış ELTAŞ satırı hâlâ ELTAŞ.
 
-#### Madde 3 — Note LF + açıklama = ham fatura notu (`4258268`, politika `f0a2439`)
+#### Madde 3 — Note LF + tüm note saklama (`4258268`)
 
-**Kök neden:** Note normalize `\s+` ile LF’yi öldürüyordu. Ayrıca yazım “Fatura açıklaması” HTML şablonu üretiyordu (`4. SATIRDAKİ ÜRÜNLER … TEDARİK…` + yeniden formatlı TOPLAM KAP); XML’deki gerçek note metni (BANKA, `#DOVIZ`, serbest satırlar) ya düşüyor ya da yanlış cümleyle değiştiriliyordu.
+**Kök neden:** Note normalize `\s+` ile tüm whitespace’i (LF dahil) tek boşluğa indiriyordu; çok satırlı serbest not tek satıra yığılıyordu. `#DOVIZ` / kısa `OK` bazı yollarda düşüyordu.
 
 **Müdahale:**
 - `backend/src/modules/extraction/ubl/ublIhracatInvoice.parser.ts`
   - `normalizeInvoiceNoteText` — yalnız **yatay** boşluk sıkıştırılır; `\n` korunur (`[^\S\n]+`).
-  - Tüm `cbc:Note` saklanır (`#DOVIZ` / `OK` dahil).
+  - Tüm `cbc:Note` saklanır (`#DOVIZ` / `OK` dahil); shipment/imalatçı kendi filtrelerini kullanır.
+
+**Doğrulama:** TEST-2 parse’da `TEST SATIR BİR\nTEST SATIR İKİ`; `#DOVIZ` ve `OK` `invoiceNotes` içinde.
+
+#### Madde 4 — Fatura açıklaması = ham XML/fatura notu (`f0a2439`)
+
+**Kök neden:** Yazım bölüm 3 “Fatura açıklaması” HTML benzeri **şablon** üretiyordu:
+1. Göndericiden uydurma `4. SATIRDAKİ ÜRÜNLER …'DEN TEDARİK EDİLMİŞTİR. VERGİ NO: …`
+2. `packageInfo`’dan yeniden formatlı `TOPLAM N KAP · BRÜT KG: …`
+XML’deki gerçek note (ör. `TOPLAM KAP:1`, `BANKA : …`, `#DOVIZ…`, `PEŞİN ÖDEME`, serbest satırlar) ya filtreleniyor ya da bu cümlelerle değiştiriliyordu — fatura/XML’de ne varsa o yazılmalıydı.
+
+**Müdahale:**
 - `frontend/src/api/adapters/buildFaturaAciklamasi.ts`
-  - `formatInvoiceNotesAsAciklama` / `buildFaturaAciklamasi*` → **yalnız** `invoiceNotes` birleşimi (`\n`); göndericiden uydurma tedarik satırı / şablon TOPLAM **yok**.
-  - `isTotalsOnlyAciklama` eski şablon draft’ını da “ezilebilir” sayar ki ham not yüklensin.
+  - `formatInvoiceNotesAsAciklama` — note satırlarını temizleyip `\n` ile birleştirir (note içi LF korunur).
+  - `buildFaturaAciklamasi` / `buildFaturaAciklamasiFromSummary` → **yalnız** bu ham döküm; tedarik/TOPLAM şablonu **üretilmez**.
+  - `isTotalsOnlyAciklama` — eski şablon draft’ı (`^4. SATIRDAKİ … TEDARİK`) ve yalnız-TOPLAM satırını “ezilebilir” sayar; ham note hydrate olsun.
+- `declarationAdapter.ts` / `invoiceSummaryToFieldOverlay` — açıklama kaynağı aynı builder.
 - Unit: `buildFaturaAciklamasi.test.ts`, `invoiceSummaryOverlay.test.ts`.
 
-**Doğrulama:** TEST-2 parse LF; yazımda açıklama note içeriği (`TOPLAM KAP:1`, `TEST SATIR…`, `#DOVIZ`, `OK`) — uydurma `4. SATIRDAKİ` yok.
+**Doğrulama (yazım UI):** `IHR-2026-0011` → `TOPLAM KAP:1`, LF’li `TEST SATIR…`, `#DOVIZ…`, `OK`, `PEŞİN ÖDEME`; uydurma `4. SATIRDAKİ… VEKMAR… TEDARİK` **yok**.
 
 #### UI bağ — kalem imalatçı ID → Evrim unvan (`6135b4e`)
 
@@ -138,8 +152,9 @@ Ayarlar › İhracat Excel Aktarımı  →  K (kap cinsi) + W (ambalaj) kolonlar
 2. **Site yolu:** API ile yeni talep + `E_INVOICE_XML` upload (Dosya Takip ile aynı endpoint) → idp-worker process → normalize → Beyanname Yazım UI.
    - Madde 2: `IHR-2026-0009` — kalem 2/5 `I 3212` (BARTEK), diğer TR `I 3206` (gönderen).
    - Madde 1: `IHR-2026-0010` (TEST-8+7) — `I 3216 – ASTOR…` ve `I 3401 – ELTAŞ…` (unvan bağından sonra).
-   - Madde 3: `IHR-2026-0011` — fatura açıklamasında `TEST SATIR BİR\\n…`, `#DOVIZ…`, `OK`.
-   - UI bağ: aynı `0010` dosyasında kod-only → `id – unvan` (`6135b4e`).
+   - Madde 3: `IHR-2026-0011` — extract’te LF + `#DOVIZ`/`OK` saklı.
+   - Madde 4: aynı `0011` yazım açıklaması = ham notes (`f0a2439`); şablon yok.
+   - UI bağ: `0010` dosyasında kod-only → `id – unvan` (`6135b4e`).
 3. **Dikkat:** Kod değişince `idp-worker` restart edilmezse eski extract kalır; upload sonrası yanlış sonuç görülebilir. Reprocess: `POST …/documents/:id/process` + normalize.
 
 ```powershell
@@ -248,9 +263,10 @@ Canlı kontrol (özet):
 1. **XML yanlış / eksik alan** → `ublIhracatInvoice.parser.ts` + `ublIhracatNoteRules.ts` + `invoiceXml.extractor.ts`
 2. **XML var ama PDF kazanıyor** → `sourcePriority.rules.ts` / F6 resolution
 3. **Yazımda XML chip boş** → `invoiceSummary.ts` + `document.service` (listDocuments / document-summaries)
-4. **Kalemde imalatçı yalnız kod, unvan yok** → `ExportWritingPanel` `firmaAdByNo` + `/api/evrim-lookup/gonderen?q=<id>` (parse OK olabilir)
-5. **Excel K/W yanlış veya boş** → önce Ayarlar kaydı; sonra `resolveKapAmbalajForExport` (gönderen no + taşıma normalize); sonra `declarationWorkbook.ts`
-6. **Kod değişti, Excel eski** → backend restart; XML extract eskiyse `idp-worker` restart + reprocess
+4. **Fatura açıklaması uydurma / şablon** → `buildFaturaAciklamasi.ts` (ham `invoiceNotes` olmalı; Madde 4)
+5. **Kalemde imalatçı yalnız kod, unvan yok** → `ExportWritingPanel` `firmaAdByNo` + `/api/evrim-lookup/gonderen?q=<id>` (parse OK olabilir)
+6. **Excel K/W yanlış veya boş** → önce Ayarlar kaydı; sonra `resolveKapAmbalajForExport` (gönderen no + taşıma normalize); sonra `declarationWorkbook.ts`
+7. **Kod değişti, Excel eski** → backend restart; XML extract eskiyse `idp-worker` restart + reprocess
 
 ---
 
@@ -260,5 +276,6 @@ Canlı kontrol (özet):
 - K/W export + `karayolu` normalize + draft Evrim ID: `3da303e`
 - Note VE-list + globalTax kes: `0c2279a`
 - Extract’te belge-yerel imalatçı + VKN lookup: `fa48390`
-- Note LF + `#DOVIZ`/`OK` saklama: `4258268`; açıklama = ham notes (şablon kaldır): `f0a2439`
+- Note LF + `#DOVIZ`/`OK` saklama: `4258268`
+- Fatura açıklaması ham `invoiceNotes` (şablon kaldır, Madde 4): `f0a2439`
 - Yazımda kalem imalatçı ID → Evrim unvan bağ: `6135b4e`
