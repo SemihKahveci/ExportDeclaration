@@ -52,9 +52,9 @@ if (runPhase === "2" || runPhase === "all" || runPhase === "1") {
   const { lines } = extract("TEST-9-liste.xml");
   assert.equal(lines.find((l) => l.lineNo === 2)?.manufacturerNo, 3212);
   assert.equal(lines.find((l) => l.lineNo === 5)?.manufacturerNo, 3212);
-  assert.notEqual(lines.find((l) => l.lineNo === 9)?.manufacturerNo, 3212);
-  // Satır 9 TR ama listede yok → sender fallback (3206), BARTEK değil
-  assert.equal(lines.find((l) => l.lineNo === 9)?.manufacturerNo, 3206);
+  assert.equal(lines.find((l) => l.lineNo === 9)?.manufacturerType, "I");
+  // Satır 9 TR ama listede yok → firma no boş (gönderen/BARTEK çıkarımı yok)
+  assert.equal(lines.find((l) => l.lineNo === 9)?.manufacturerNo, undefined);
   console.log("Madde 2 OK");
 }
 

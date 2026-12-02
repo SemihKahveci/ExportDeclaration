@@ -38,7 +38,9 @@ console.log({
 assert.ok(bartek != null, "BARTEK VKN Evrim tablosunda bulunmalı");
 assert.equal(l2?.manufacturerNo, bartek);
 assert.equal(l5?.manufacturerNo, bartek);
+assert.equal(l9?.manufacturerType, "I");
+assert.equal(l9?.manufacturerNo, undefined, "TR satır 9: note’ta yok → firma no boş (gönderen çıkarımı yok)");
 assert.notEqual(l9?.manufacturerNo, bartek);
-assert.equal(l9?.manufacturerNo, sender);
+assert.notEqual(l9?.manufacturerNo, sender);
 
 console.log("liveVerifyMadde2Test9 OK");

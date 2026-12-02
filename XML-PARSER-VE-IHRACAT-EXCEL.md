@@ -73,7 +73,7 @@ Ayarlar › İhracat Excel Aktarımı  →  K (kap cinsi) + W (ambalaj) kolonlar
 
 | Madde | Senaryo | Davranış | Fixture / live verify |
 |---|---|---|---|
-| **2** | Note’ta `… VE …` + satır listesi; unvan 80+ karakter | Liste satırlarına lokal imalatçı; listedekiler dışındaki TR’ye BARTEK/`globalTax` **yayılmaz** → **gönderici fallback** | `TEST-9-liste.xml` → `liveVerifyMadde2Test9.ts` |
+| **2** | Note’ta `… VE …` + satır listesi; unvan 80+ karakter | Liste → lokal imalatçı; diğer TR’de çıkarım yok → yalnız `I —` (gönderen/BARTEK yok) | `TEST-9-liste.xml` → `liveVerifyMadde2Test9.ts` |
 | **1** | Aynı beyannamede birden fazla XML, her birinde kendi imalatçı notu | Extract belge-yerel; stack merge `manufacturerNo` ezmez; VKN→Evrim lookup extract’te | `TEST-7-eltas.xml` + `TEST-8-astor.xml` → `liveVerifyMadde1Test7Test8.ts` |
 | **3** | Note’ta satır sonu + `#DOVIZ` / `OK` | Parser LF korur; tüm `cbc:Note` saklanır (`#DOVIZ` / `OK` dahil) | `TEST-2-cok-satirli-not.xml` → `liveVerifyMadde3Test2.ts` |
 | **4** | Yazım “Fatura açıklaması” şablonla yanlış geliyor | Şablon yok; alan = ham `invoiceNotes` (`\n` birleşik, LF korunur) | `IHR-2026-0011` + `buildFaturaAciklamasi.test.ts` |
@@ -81,23 +81,16 @@ Ayarlar › İhracat Excel Aktarımı  →  K (kap cinsi) + W (ambalaj) kolonlar
 
 #### Madde 2 — VE / satır listesi + uzun unvan (`0c2279a`)
 
-**Kök neden:** Note’taki `2 VE 5. SATIRDAKİ … VERGİ NO: …` kalıbı yeterince parse edilmiyordu; ayrıca belgede satır listesi varken `VERGİ NO` / çıplak 10–11 hane `globalTax` olarak **tüm TR menşeli satırlara** yayılıyordu (TEST-9: satır 9 yanlışlıkla BARTEK oluyordu). Uzun unvan + `VERGİ NO` arası mesafe de eski regex’i kırıyordu.
+**Kök neden:** Note’taki `2 VE 5. SATIRDAKİ … VERGİ NO: …` kalıbı yeterince parse edilmiyordu; ayrıca belgede satır listesi varken `VERGİ NO` tüm TR satırlara yayılıyordu (satır 9 yanlış BARTEK). Üstüne TR + note’ta yokken **gönderen fallback** ile firma uyduruluyordu — firma unuttuysa / maildeyse çıkarım yok kuralına aykırı.
 
 **Müdahale:**
-- `backend/src/modules/extraction/ubl/ublIhracatNoteRules.ts`
-  - `extractSatirManufacturerAssignments` — `1-5 … VKN`, `2 VE 5. SATIRDAKİ … VERGİ NO`, `1.2.3.SATIRDAKİ …` kalıpları; unvan chunk temizliği.
-  - `applyManufacturerRules` — `rangeAssignments.size > 0` iken yalnız listedeki `lineNo`’lara lokal tax; diğer TR satırlara `globalTax` **yok** (`taxNo = assigned ?? (size===0 ? globalTax : undefined)`).
-- FE tarafı (açıklama şablonundaki tedarik satırları): `frontend/src/api/adapters/buildFaturaAciklamasi.ts` → `extractTedarikHits` aynı VE/liste kalıplarını tanır.
+- `ublIhracatNoteRules.ts`
+  - `extractSatirManufacturerAssignments` — VE/liste/`1-5` kalıpları.
+  - `applyManufacturerRules` — `I`: yalnız note VKN (liste veya global); note yoksa **`manufacturerNo` boş**, tip `I`. `T`: gönderen. Gönderen fallback TR’de **yok**.
+- Excel: `declarationWorkbook.lineManufacturerNo` — tip `I` + explicit yok → boş hücre.
+- UI: `ExportWritingKalemler` — `I` + id yok → `I —` / “TR · açıklamada yok” (gönderen doldurma yok).
 
-**Ürün kuralı (yeni — TEST-9 satır 9):** Note yalnız “2 VE 5 → BARTEK” der. Satır 9 menşe TR olduğu için tip `I` kalır; listede olmadığı için BARTEK **yazılmaz**. `manufacturerNo` başlangıçta `senderEvrimId` (gönderici / Vekmar) → bilinçli **gönderici fallback**, uydurma tedarikçi değil.
-
-| Satır | Menşe | Note ataması | İmalatçı |
-|---|---|---|---|
-| 2, 5 | TR | BARTEK VKN | `I` + BARTEK Evrim no |
-| 9 (ve diğer listedeki olmayan TR) | TR | yok | `I` + **gönderici** (BARTEK değil) |
-| Yabancı menşe | örn. FR | — | `T` + gönderici |
-
-**Doğrulama (Docker, Evrim lookup canlı):** satır 2 ve 5 → BARTEK Evrim no; satır 9 → sender (BARTEK değil).
+**Doğrulama:** satır 2/5 → BARTEK; satır 9 → `I`, `manufacturerNo` undefined (gönderen/BARTEK değil).
 
 #### Madde 1 — Çoklu XML / belge-yerel imalatçı (`fa48390`)
 
@@ -158,7 +151,7 @@ XML’deki gerçek note (ör. `TOPLAM KAP:1`, `BANKA : …`, `#DOVIZ…`, `PEŞ�
 **Nasıl verify edildi (2026-12-02):**
 1. Docker script: `liveVerifyMadde*.ts` (parse/extract + Evrim lookup).
 2. **Site yolu:** API ile yeni talep + `E_INVOICE_XML` upload (Dosya Takip ile aynı endpoint) → idp-worker process → normalize → Beyanname Yazım UI.
-   - Madde 2: `IHR-2026-0009` — kalem 2/5 `I 3212` (BARTEK), diğer TR `I 3206` (gönderen).
+   - Madde 2: `IHR-2026-0009` — kalem 2/5 `I 3212` (BARTEK); satır 9 `I —` (açıklamada yok, gönderen yok).
    - Madde 1: `IHR-2026-0010` (TEST-8+7) — `I 3216 – ASTOR…` ve `I 3401 – ELTAŞ…` (unvan bağından sonra).
    - Madde 3: `IHR-2026-0011` — extract’te LF + `#DOVIZ`/`OK` saklı.
    - Madde 4: aynı `0011` yazım açıklaması = ham notes (`f0a2439`); şablon yok.
@@ -258,7 +251,6 @@ Canlı kontrol (özet):
 
 | Soru | Cevap |
 |---|---|
-| Note’ta yalnız 2 VE 5 BARTEK; 9. satırda imalatçı neden var? | Uydurma değil. TR + listede yok → **gönderici fallback** (Madde 2 ürün kuralı). |
 | XML’deki kap, Excel K’ye gider mi? | Kural `kapKaynak=fatura` ise evet (map’lenmiş kod). `sabit` ise ayar kazanır. |
 | XML note’taki “66 PALET”, ayarı ezer mi? | Normalize / packageInfo’ya girebilir; Excel’de sabit kural varsa K yine ayardan gelir. |
 | W XML’den mi gelir? | Hayır — yalnızca Ayarlar `ambalaj` (veya boş). |
@@ -283,7 +275,7 @@ Canlı kontrol (özet):
 - UBL parse + Evrim kolon / note promote: `c585aa8`, `a6f8549`, `3bfd5ba`, `33244e6`
 - Excel ayar UI / menşe-kap: `d8baeee`, `0f669d1`, …
 - K/W export + `karayolu` normalize + draft Evrim ID: `3da303e`
-- Note VE-list + globalTax kes: `0c2279a`
+- Note VE-list + globalTax kes: `0c2279a`; TR note yoksa gönderen fallback kaldır (yalnız `I —`)
 - Extract’te belge-yerel imalatçı + VKN lookup: `fa48390`
 - Note LF + `#DOVIZ`/`OK` saklama: `4258268`
 - Fatura açıklaması ham `invoiceNotes` (şablon kaldır, Madde 4): `f0a2439`

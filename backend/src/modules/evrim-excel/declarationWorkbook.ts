@@ -107,6 +107,8 @@ function resolveSenderEvrimId(
 function lineManufacturerNo(line: GoodsLine, senderEvrimId?: number): number | "" {
   const explicit = (line as GoodsLine & { manufacturerNo?: number }).manufacturerNo;
   if (typeof explicit === "number" && Number.isFinite(explicit)) return explicit;
+  // TR (I): açıklamada yoksa boş — gönderen çıkarımı yok. T: gönderen.
+  if (lineManufacturerType(line) === "I") return "";
   if (typeof senderEvrimId === "number" && Number.isFinite(senderEvrimId)) return senderEvrimId;
   return "";
 }

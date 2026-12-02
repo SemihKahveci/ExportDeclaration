@@ -293,7 +293,10 @@ export function extractSatirManufacturerAssignments(
 
 /**
  * İmalatçı tipi: menşe TR → I, değilse T.
- * İmalatçı ID: T → sender; I + notta satır-yerel VKN → lookup; yoksa sender.
+ * İmalatçı ID:
+ * - T → sender (yabancı menşe tedarikçi = gönderen)
+ * - I → yalnız açıklama/note’ta yazılan VKN (satır listesi veya tek global VERGİ NO);
+ *   note’ta yoksa çıkarım yok — firma no boş (UI: yalnız “I —”)
  *
  * Önemli: Bu kural **tek faturanın** invoiceNotes + kendi lineNo’su ile çalışır.
  * Çoklu XML birleştirilmiş not / global satır sırası ile yeniden koşulmamalı.
@@ -317,16 +320,19 @@ export function applyManufacturerRules(
   return withOrigin.map((line) => {
     const countryNo = mapEvrimCountryNo(line.origin);
     const manufacturerType: "I" | "T" = countryNo === "052" ? "I" : "T";
-    let manufacturerNo = options.senderEvrimId;
+    let manufacturerNo: number | undefined;
 
-    if (manufacturerType === "I") {
+    if (manufacturerType === "T") {
+      manufacturerNo = options.senderEvrimId;
+    } else {
       const assigned = rangeAssignments.get(line.lineNo);
-      // Satır listesi varsa yalnız listedekilere yaz — diğer TR satırlara globalTax yayma (TEST-9).
+      // Satır listesi varsa yalnız listedekilere yaz — diğer TR satırlara globalTax/gönderen yayma.
       const taxNo = assigned?.taxNo ?? (rangeAssignments.size === 0 ? globalTax : undefined);
       if (taxNo && options.lookupManufacturer) {
         const found = options.lookupManufacturer(taxNo, assigned?.name);
         if (found != null) manufacturerNo = found;
       }
+      // Note’ta yoksa boş bırak — gönderene fallback yok.
     }
 
     return {

@@ -1056,8 +1056,9 @@ const ExportWritingKalemler = memo(function ExportWritingKalemler({
                       const tip = (item.imalatciTipi === 'I' || item.imalatciTipi === 'T')
                         ? item.imalatciTipi
                         : imalatciTipiFromMense(item.mense, codes.mense);
-                      const id = item.imalatci || (gonderenNo != null ? String(gonderenNo) : '');
-                      const fromSender = !item.imalatci && gonderenNo != null;
+                      // T: gönderen; I: yalnız açıklamada yazılan ID — TR’de çıkarım yok.
+                      const fromSender = tip === 'T' && !item.imalatci && gonderenNo != null;
+                      const id = item.imalatci || (fromSender ? String(gonderenNo) : '');
                       const ad = id
                         ? (firmaAdByNo[id]
                           || (fromSender || (gonderenNo != null && id === String(gonderenNo))
@@ -1069,7 +1070,7 @@ const ExportWritingKalemler = memo(function ExportWritingKalemler({
                       }
                       const label = ad ? `${id} – ${ad}` : id;
                       return (
-                        <TipWrap text={label} minLen={18}>
+                        <TipWrap text={label || (tip === 'I' ? 'I — açıklamada imalatçı yok' : tip)} minLen={18}>
                           {tip ? (
                             <span className={`ey-bdg ${tip === 'I' ? 'ey-b-ok' : 'ey-b-blue'}`}>{tip}</span>
                           ) : null}
@@ -1079,12 +1080,14 @@ const ExportWritingKalemler = memo(function ExportWritingKalemler({
                             : <span style={{ color: 'var(--muted)' }}>—</span>}
                           <span className="ey-kay">
                             {item.imalatci
-                              ? 'kalem'
+                              ? 'kalem · açıklama'
                               : fromSender
                                 ? 'gönderici · menşe tipi'
-                                : tip
-                                  ? 'menşe tipi · ID göndericiden'
-                                  : 'menşeye göre'}
+                                : tip === 'I'
+                                  ? 'TR · açıklamada yok'
+                                  : tip
+                                    ? 'menşe tipi'
+                                    : 'menşeye göre'}
                           </span>
                         </TipWrap>
                       );
