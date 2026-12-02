@@ -73,7 +73,7 @@ Ayarlar › İhracat Excel Aktarımı  →  K (kap cinsi) + W (ambalaj) kolonlar
 
 | Madde | Senaryo | Davranış | Fixture / live verify |
 |---|---|---|---|
-| **2** | Note’ta `… VE …` + satır listesi; unvan 80+ karakter | Liste satırlarına lokal imalatçı; listedekiler dışındaki TR satırlara `globalTax` **yayılmaz** | `TEST-9-liste.xml` → `liveVerifyMadde2Test9.ts` |
+| **2** | Note’ta `… VE …` + satır listesi; unvan 80+ karakter | Liste satırlarına lokal imalatçı; listedekiler dışındaki TR’ye BARTEK/`globalTax` **yayılmaz** → **gönderici fallback** | `TEST-9-liste.xml` → `liveVerifyMadde2Test9.ts` |
 | **1** | Aynı beyannamede birden fazla XML, her birinde kendi imalatçı notu | Extract belge-yerel; stack merge `manufacturerNo` ezmez; VKN→Evrim lookup extract’te | `TEST-7-eltas.xml` + `TEST-8-astor.xml` → `liveVerifyMadde1Test7Test8.ts` |
 | **3** | Note’ta satır sonu + `#DOVIZ` / `OK` | Parser LF korur; tüm `cbc:Note` saklanır (`#DOVIZ` / `OK` dahil) | `TEST-2-cok-satirli-not.xml` → `liveVerifyMadde3Test2.ts` |
 | **4** | Yazım “Fatura açıklaması” şablonla yanlış geliyor | Şablon yok; alan = ham `invoiceNotes` (`\n` birleşik, LF korunur) | `IHR-2026-0011` + `buildFaturaAciklamasi.test.ts` |
@@ -88,6 +88,14 @@ Ayarlar › İhracat Excel Aktarımı  →  K (kap cinsi) + W (ambalaj) kolonlar
   - `extractSatirManufacturerAssignments` — `1-5 … VKN`, `2 VE 5. SATIRDAKİ … VERGİ NO`, `1.2.3.SATIRDAKİ …` kalıpları; unvan chunk temizliği.
   - `applyManufacturerRules` — `rangeAssignments.size > 0` iken yalnız listedeki `lineNo`’lara lokal tax; diğer TR satırlara `globalTax` **yok** (`taxNo = assigned ?? (size===0 ? globalTax : undefined)`).
 - FE tarafı (açıklama şablonundaki tedarik satırları): `frontend/src/api/adapters/buildFaturaAciklamasi.ts` → `extractTedarikHits` aynı VE/liste kalıplarını tanır.
+
+**Ürün kuralı (yeni — TEST-9 satır 9):** Note yalnız “2 VE 5 → BARTEK” der. Satır 9 menşe TR olduğu için tip `I` kalır; listede olmadığı için BARTEK **yazılmaz**. `manufacturerNo` başlangıçta `senderEvrimId` (gönderici / Vekmar) → bilinçli **gönderici fallback**, uydurma tedarikçi değil.
+
+| Satır | Menşe | Note ataması | İmalatçı |
+|---|---|---|---|
+| 2, 5 | TR | BARTEK VKN | `I` + BARTEK Evrim no |
+| 9 (ve diğer listedeki olmayan TR) | TR | yok | `I` + **gönderici** (BARTEK değil) |
+| Yabancı menşe | örn. FR | — | `T` + gönderici |
 
 **Doğrulama (Docker, Evrim lookup canlı):** satır 2 ve 5 → BARTEK Evrim no; satır 9 → sender (BARTEK değil).
 
@@ -250,6 +258,7 @@ Canlı kontrol (özet):
 
 | Soru | Cevap |
 |---|---|
+| Note’ta yalnız 2 VE 5 BARTEK; 9. satırda imalatçı neden var? | Uydurma değil. TR + listede yok → **gönderici fallback** (Madde 2 ürün kuralı). |
 | XML’deki kap, Excel K’ye gider mi? | Kural `kapKaynak=fatura` ise evet (map’lenmiş kod). `sabit` ise ayar kazanır. |
 | XML note’taki “66 PALET”, ayarı ezer mi? | Normalize / packageInfo’ya girebilir; Excel’de sabit kural varsa K yine ayardan gelir. |
 | W XML’den mi gelir? | Hayır — yalnızca Ayarlar `ambalaj` (veya boş). |
