@@ -7,7 +7,7 @@ import { DeclarationStatus } from "../../common/enums/declarationStatus.js";
 import { env } from "../../config/env.js";
 import { buildNormalizedDeclaration, fillMissingGoodsLineFields } from "../normalization/fieldResolver.service.js";
 import type { ExtractedSource, NormalizedDeclaration } from "../normalization/normalizedDeclaration.types.js";
-import { matchEvrimAliciForMusteri, matchEvrimGonderen } from "../export-code-tables/evrimVeriTables.js";
+import { getEvrimFirmaByNo, matchEvrimAliciForMusteri, matchEvrimGonderen } from "../export-code-tables/evrimVeriTables.js";
 import {
   validateMandatoryInvoicePresent,
   validateNormalizedDeclaration
@@ -348,9 +348,16 @@ export async function listDeclarations(
   });
 
   const missing = await missingDocumentsByDeclaration(companyId, visible);
-  return visible.map((row) =>
-    withMissingDocuments(toDeclarationDto(row as unknown as DeclarationDoc), missing.get(String(row._id)))
-  );
+  return visible.map((row) => {
+    const normalized = row.normalizedData as NormalizedDeclaration | undefined;
+    const enriched = normalized
+      ? { ...row, normalizedData: withManufacturerNames(normalized) }
+      : row;
+    return withMissingDocuments(
+      toDeclarationDto(enriched as unknown as DeclarationDoc),
+      missing.get(String(row._id))
+    );
+  });
 }
 
 /** Eski kayıtlarda UBL Note’lar normalize’a yazılmamış olabilir — belgeden doldur. */
@@ -450,6 +457,22 @@ function hydrateEvrimPartyDraftFields(normalized: NormalizedDeclaration): {
   return { normalized, changed };
 }
 
+/** Kalem imalatçı no → Evrim unvan (sync tablo). FE async lookup flash’ını keser. */
+function withManufacturerNames(normalized: NormalizedDeclaration): NormalizedDeclaration {
+  const lines = normalized.goodsLines;
+  if (!Array.isArray(lines) || lines.length === 0) return normalized;
+  let changed = false;
+  const next = lines.map((line) => {
+    if (line.manufacturerNo == null) return line;
+    if (String(line.manufacturerName ?? "").trim()) return line;
+    const unvan = getEvrimFirmaByNo(line.manufacturerNo)?.unvan?.trim();
+    if (!unvan) return line;
+    changed = true;
+    return { ...line, manufacturerName: unvan };
+  });
+  return changed ? { ...normalized, goodsLines: next } : normalized;
+}
+
 export async function getDeclaration(companyId: mongoose.Types.ObjectId, id: string): Promise<DeclarationDto> {
   if (!mongoose.isValidObjectId(id)) throw new HttpError(400, "Geçersiz beyanname id.");
   const d = await DeclarationModel.findOne({ _id: id, companyId }).lean();
@@ -476,6 +499,9 @@ export async function getDeclaration(companyId: mongoose.Types.ObjectId, id: str
         { $set: { normalizedData: normalized } }
       );
     }
+
+    // Unvan yalnız response’ta — DB’ye yazılmaz (Evrim tablosu kaynak).
+    normalized = withManufacturerNames(normalized);
   }
 
   const row = normalized ? { ...d, normalizedData: normalized } : d;

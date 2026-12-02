@@ -41,6 +41,7 @@ export interface GoodsLine {
   packageType?: string;
   manufacturerNo?: number;
   manufacturerType?: string;
+  manufacturerName?: string;
 }
 
 export interface NormalizedDeclaration {
@@ -131,6 +132,7 @@ export function mergeNormalizedFromApi(raw: unknown): NormalizedDeclaration {
         packageType: row.packageType,
         manufacturerNo: row.manufacturerNo,
         manufacturerType: row.manufacturerType,
+        manufacturerName: row.manufacturerName,
       }))
     : e.goodsLines;
   const invoiceNotes = Array.isArray(n.invoiceNotes)

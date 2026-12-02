@@ -1,4 +1,4 @@
-﻿import { memo, useDeferredValue, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { memo, useDeferredValue, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { FileText } from 'lucide-react';
 import type { BeyannameLineItem, BeyannameRecord } from '../../types';
 import { apiGetJson, apiPostJson } from '../../api/apiClient';
@@ -19,6 +19,7 @@ import {
   peekEvrimCodeOptions,
   type EvrimCodeOptions,
 } from './evrimCodeOptionsCache';
+import { peekFirmaUnvanMap, rememberFirmaUnvanMap } from './firmaUnvanCache';
 import { parseTrNumber } from '../../utils/parseTrNumber';
 import './exportYazim.css';
 
@@ -136,10 +137,43 @@ export default function ExportWritingPanel({
   const [aliciWarn, setAliciWarn] = useState('');
   const [codes, setCodes] = useState<EvrimCodeOptions>(() => peekEvrimCodeOptions());
   const [touched, setTouched] = useState<Record<string, boolean>>({});
-  const [firmaAdByNo, setFirmaAdByNo] = useState<Record<string, string>>({});
+  const [firmaAdByNo, setFirmaAdByNo] = useState<Record<string, string>>(() => {
+    const seed: Record<string, string> = {};
+    const ids: string[] = [];
+    for (const item of lineItems) {
+      const id = String(item.imalatci ?? '').trim();
+      const ad = String(item.imalatciAd ?? '').trim();
+      if (id && ad) seed[id] = ad;
+      if (id) ids.push(id);
+    }
+    return { ...peekFirmaUnvanMap(ids), ...seed };
+  });
   const [selectedDocId, setSelectedDocId] = useState<string | null>(null);
   const [docEdits, setDocEdits] = useState<Record<string, Record<string, string>>>({});
   const codesReady = isEvrimCodeOptionsReady(codes);
+
+  // getDeclaration hydrate + oturum cache → ilk boyamada BARTEK unvanı hazır.
+  useEffect(() => {
+    const seed: Record<string, string> = {};
+    for (const item of lineItems) {
+      const id = String(item.imalatci ?? '').trim();
+      const ad = String(item.imalatciAd ?? '').trim();
+      if (id && ad) seed[id] = ad;
+    }
+    if (Object.keys(seed).length === 0) return;
+    rememberFirmaUnvanMap(seed);
+    setFirmaAdByNo((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const [id, ad] of Object.entries(seed)) {
+        if (next[id] !== ad) {
+          next[id] = ad;
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [record.id, lineItems]);
 
   useEffect(() => {
     let cancelled = false;
@@ -305,6 +339,7 @@ export default function ExportWritingPanel({
         })
       );
       if (cancelled || Object.keys(found).length === 0) return;
+      rememberFirmaUnvanMap(found);
       setFirmaAdByNo((prev) => {
         const next = { ...prev };
         let changed = false;

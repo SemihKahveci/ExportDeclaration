@@ -27,6 +27,8 @@ export interface GoodsLine {
   manufacturerNo?: number;
   /** I = TR menşe, T = yabancı menşe */
   manufacturerType?: "I" | "T" | string;
+  /** Evrim Firma unvanı (okuma hydrate; UI flash olmasın) */
+  manufacturerName?: string;
 }
 
 /** Evrim şeması netleşince doldurulacak başlık alanları (doküman §2: beyan tipi, rejim, gümrük idaresi vb.). */

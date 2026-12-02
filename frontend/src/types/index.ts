@@ -542,6 +542,8 @@ export interface BeyannameLineItem {
   kapCinsi?: string;
   imalatci?: string;
   imalatciTipi?: string;
+  /** Evrim unvanı — getDeclaration hydrate; async lookup flash’ını önler */
+  imalatciAd?: string;
 }
 
 export interface BeyannameWritingField {

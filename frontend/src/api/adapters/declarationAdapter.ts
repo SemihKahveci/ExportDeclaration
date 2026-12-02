@@ -314,6 +314,7 @@ export function toLineItems(norm: NormalizedDeclaration): BeyannameLineItem[] {
       kapCinsi: line.packageType,
       imalatci: line.manufacturerNo != null ? String(line.manufacturerNo) : undefined,
       imalatciTipi: line.manufacturerType,
+      imalatciAd: line.manufacturerName?.trim() || undefined,
     };
   });
 }
