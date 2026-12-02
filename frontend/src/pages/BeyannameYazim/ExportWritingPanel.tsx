@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { memo, useDeferredValue, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { FileText } from 'lucide-react';
 import type { BeyannameLineItem, BeyannameRecord } from '../../types';
 import { apiGetJson, apiPostJson } from '../../api/apiClient';
@@ -11,6 +11,7 @@ import {
   searchCodeOption,
   toSearchableKapOptions,
   toSearchableMenseOptions,
+  type SearchableOption,
 } from './searchCodeOption';
 import {
   isEvrimCodeOptionsReady,
@@ -274,15 +275,19 @@ export default function ExportWritingPanel({
   }, [record.id, gonderenNo, aliciNo]);
 
   // Kalem imalatçı ID'leri (ASTOR/ELTAŞ vb.) göndericiden farklıysa unvanı Evrim'den çöz.
+  const missingManufacturerIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const item of lineItems) {
+      const id = String(item.imalatci ?? '').trim();
+      if (/^\d+$/.test(id) && !firmaAdByNo[id]) ids.add(id);
+    }
+    return Array.from(ids).sort();
+  }, [lineItems, firmaAdByNo]);
+  const missingManufacturerKey = missingManufacturerIds.join(',');
+
   useEffect(() => {
-    const missing = Array.from(
-      new Set(
-        lineItems
-          .map((item) => String(item.imalatci ?? '').trim())
-          .filter((id) => /^\d+$/.test(id) && !firmaAdByNo[id])
-      )
-    );
-    if (missing.length === 0) return;
+    if (!missingManufacturerKey) return;
+    const missing = missingManufacturerKey.split(',');
     let cancelled = false;
     void (async () => {
       const found: Record<string, string> = {};
@@ -302,16 +307,23 @@ export default function ExportWritingPanel({
       if (cancelled || Object.keys(found).length === 0) return;
       setFirmaAdByNo((prev) => {
         const next = { ...prev };
+        let changed = false;
         for (const [id, unvan] of Object.entries(found)) {
-          if (!next[id]) next[id] = unvan;
+          if (!next[id]) {
+            next[id] = unvan;
+            changed = true;
+          }
         }
-        return next;
+        return changed ? next : prev;
       });
     })();
     return () => { cancelled = true; };
-  }, [record.id, lineItems, firmaAdByNo]);
+  }, [record.id, missingManufacturerKey]);
 
-  const kalemToplam = lineItems.reduce((sum, item) => sum + parseTrNumber(String(item.kiymet ?? '')), 0);
+  const kalemToplam = useMemo(
+    () => lineItems.reduce((sum, item) => sum + parseTrNumber(String(item.kiymet ?? '')), 0),
+    [lineItems]
+  );
   const menseSearchOptions = useMemo(() => toSearchableMenseOptions(codes.mense), [codes.mense]);
   const kapSearchOptions = useMemo(() => toSearchableKapOptions(codes.kap), [codes.kap]);
 
@@ -351,9 +363,12 @@ export default function ExportWritingPanel({
     onSorunluChange?.(sorunluIndexes.size);
   }, [sorunluIndexes.size, onSorunluChange]);
 
-  const visible = lineItems
-    .map((item, index) => ({ item, index }))
-    .filter(({ index }) => filtre === 'tumu' || sorunluIndexes.has(index));
+  const visible = useMemo(
+    () => lineItems
+      .map((item, index) => ({ item, index }))
+      .filter(({ index }) => filtre === 'tumu' || sorunluIndexes.has(index)),
+    [lineItems, filtre, sorunluIndexes]
+  );
 
   const invoiceDocs = useMemo(() => {
     const docs = record.docs.filter((doc) =>
@@ -371,16 +386,28 @@ export default function ExportWritingPanel({
     return invoiceDocs.find((doc) => doc.kind === 'xml')?.id ?? invoiceDocs[0]?.id ?? null;
   }, [selectedDocId, invoiceDocs]);
 
+  // Chip anında boyansın; bölüm 1–3 alanları bir frame sonra — kalem tablosu bu state'e bağlı değil.
+  const deferredSelectedDocId = useDeferredValue(resolvedSelectedDocId);
+  const invoiceSwitchPending = deferredSelectedDocId !== resolvedSelectedDocId;
+
   useEffect(() => {
     setSelectedDocId(null);
     setDocEdits({});
   }, [record.id]);
 
+  // Tüm fatura overlay'lerini bir kez hazırla → chip geçişi O(1) map lookup.
+  const overlayByDocId = useMemo(() => {
+    const map: Record<string, Record<string, string>> = {};
+    for (const doc of invoiceDocs) {
+      if (!doc.invoiceSummary) continue;
+      map[doc.id] = invoiceSummaryToFieldOverlay(doc.invoiceSummary);
+    }
+    return map;
+  }, [invoiceDocs]);
+
   const selectedDoc = invoiceDocs.find((doc) => doc.id === resolvedSelectedDocId) ?? null;
-  const selectedOverlay = useMemo(() => {
-    if (!selectedDoc?.invoiceSummary) return null;
-    return invoiceSummaryToFieldOverlay(selectedDoc.invoiceSummary);
-  }, [selectedDoc]);
+  const deferredSelectedDoc = invoiceDocs.find((doc) => doc.id === deferredSelectedDocId) ?? null;
+  const selectedOverlay = deferredSelectedDocId ? (overlayByDocId[deferredSelectedDocId] ?? null) : null;
 
   const viewValues = useMemo(() => {
     if (!selectedOverlay) return fieldValues;
@@ -391,15 +418,16 @@ export default function ExportWritingPanel({
         next[key] = selectedOverlay[key] ?? '';
       }
     }
-    const edits = resolvedSelectedDocId ? (docEdits[resolvedSelectedDocId] ?? {}) : {};
+    const edits = deferredSelectedDocId ? (docEdits[deferredSelectedDocId] ?? {}) : {};
     return { ...next, ...edits };
-  }, [fieldValues, selectedOverlay, resolvedSelectedDocId, docEdits]);
+  }, [fieldValues, selectedOverlay, deferredSelectedDocId, docEdits]);
 
   function viewField(key: string): string {
     return viewValues[key] ?? '';
   }
 
   function setViewField(key: string, value: string) {
+    // Düzenleme, chip'te görünen (hemen seçili) faturaya yazılsın — deferred lag'e bakılmaz.
     if (resolvedSelectedDocId && (INVOICE_VIEW_KEYS as readonly string[]).includes(key)) {
       setDocEdits((prev) => ({
         ...prev,
@@ -649,12 +677,15 @@ export default function ExportWritingPanel({
               <h3 id="ey-b2"><span className="ey-adim tamam">2</span>Fatura bilgileri</h3>
               <p className="ey-sub">
                 {invoiceDocs.length > 1
-                  ? 'Faturayı seçin · 1 / 2 / 3 o faturanın parse bilgisini gösterir · açıklama şablonla doldurulur · kalemler tüm faturaları gösterir'
+                  ? 'Faturayı seçin · 1 / 2 / 3 o faturanın parse bilgisini gösterir · açıklama faturadaki not · kalemler tüm faturaları gösterir'
                   : 'Faturada ne yazıyorsa o gelir · alanlar elle değiştirilebilir, değişen alan turuncu görünür'}
               </p>
             </div>
           </div>
-          <div className="ey-card-b">
+          <div
+            className="ey-card-b"
+            style={invoiceSwitchPending ? { opacity: 0.72, transition: 'opacity 80ms linear' } : { transition: 'opacity 80ms linear' }}
+          >
             {invoiceDocs.length > 0 && (
               <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 7, marginBottom: 10.5 }}>
                 {invoiceDocs.map((doc) => {
@@ -717,13 +748,16 @@ export default function ExportWritingPanel({
           <div>
             <h3 id="ey-b2a"><span className="ey-adim tamam">3</span>Fatura açıklaması</h3>
             <p className="ey-sub">
-              {selectedDoc?.invoiceSummary?.invoiceNo
-                ? <><span className="ey-mono">{selectedDoc.invoiceSummary.invoiceNo}</span> · menşe, imalatçı, kap ve kilo bilgileri bu yazıdan da okunur</>
-                : 'Menşe, imalatçı, kap ve kilo bilgileri bu yazıdan da okunur'}
+              {(deferredSelectedDoc ?? selectedDoc)?.invoiceSummary?.invoiceNo
+                ? <><span className="ey-mono">{(deferredSelectedDoc ?? selectedDoc)?.invoiceSummary?.invoiceNo}</span> · XML/fatura notu olduğu gibi</>
+                : 'XML/fatura notu olduğu gibi'}
             </p>
           </div>
         </div>
-        <div className="ey-card-b">
+        <div
+          className="ey-card-b"
+          style={invoiceSwitchPending ? { opacity: 0.72, transition: 'opacity 80ms linear' } : { transition: 'opacity 80ms linear' }}
+        >
           <textarea
             disabled={locked}
             className="ey-mono"
@@ -747,277 +781,347 @@ export default function ExportWritingPanel({
         </div>
       </section>
 
-      <section className="ey-card" aria-labelledby="ey-b3">
-        <div className="ey-card-h">
-          <div>
-            <h3 id="ey-b3">
-              <span className={`ey-adim${kalemlerTamam ? ' tamam' : ''}`}>4</span>
-              Kalemler
-            </h3>
-            <p className="ey-sub">
-              {lineItems.length} kalem · {sorunluIndexes.size
-                ? `${sorunluIndexes.size} kalemde seçim gerekiyor`
-                : 'hepsi Evrim kodlarıyla eşleşti'}
-            </p>
-          </div>
-          <div style={{ display: 'flex', gap: 7, alignItems: 'center' }}>
-            <span style={{ fontSize: 12, color: 'var(--muted)' }}>Göster:</span>
-            <button type="button" className={`ey-btn${filtre === 'tumu' ? ' secili' : ''}`} onClick={() => setFiltre('tumu')}>
-              Tümü {lineItems.length}
-            </button>
-            <button
-              type="button"
-              className={`ey-btn${filtre === 'sorun' ? ' secili' : ''}`}
-              disabled={sorunluIndexes.size === 0}
-              onClick={() => setFiltre('sorun')}
-            >
-              Seçim gerekiyor {sorunluIndexes.size}
-            </button>
-          </div>
-        </div>
-
-        <div className="ey-tsar">
-          <table>
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>Fatura no</th>
-                <th>Ticari tanım</th>
-                <th>Mal kodu</th>
-                <th>GTİP</th>
-                <th className="r">Miktar</th>
-                <th>Birim</th>
-                <th className="r">Birim fiyat</th>
-                <th className="r">Toplam fiyat</th>
-                <th>Menşe</th>
-                <th>Kap cinsi</th>
-                <th className="r">Net KG</th>
-                <th>İmalatçı</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visible.map(({ item, index }) => {
-                const rawUnit = fv({ v: item.miktarBirimi ?? '' }, 'v');
-                const rawMense = fv({ v: item.mense ?? '' }, 'v');
-                const unitValue = resolveMiktarEdi(item.miktarBirimi, codes.miktar);
-                const menseValue = resolveMenseUlkeNo(item.mense, codes.mense);
-                const kapValue = resolveKapValue(item.kapCinsi ?? '', codes.kap);
-                // Liste yüklenene kadar ham parse değerini göster; "Seçiniz" flash'ı yok.
-                const unitSelect = unitValue || (!codesReady ? rawUnit : '');
-                const menseSelect = menseValue || (!codesReady ? rawMense : '');
-                const needUnit = codesReady && !unitValue;
-                const needMense = codesReady && !menseValue;
-                const unitOpt = codes.miktar.find((opt) => opt.ediKodu === unitValue);
-                const menseOpt = codes.mense.find((opt) => opt.ulkeNo === menseValue);
-                return (
-                  <tr key={`${item.lineNo}-${index}`}>
-                    <td className="ey-num" style={{ color: 'var(--muted)' }}>{item.lineNo || index + 1}</td>
-                    <td>
-                      <TipWrap text={item.faturaNo ?? ''} minLen={14}>
-                        <input
-                          disabled={locked}
-                          className="ey-ed ey-mono"
-                          style={{ width: 118 }}
-                          value={item.faturaNo ?? ''}
-                          onChange={(e) => onLineChange(index, { faturaNo: e.target.value })}
-                          onBlur={onLineBlur}
-                        />
-                      </TipWrap>
-                    </td>
-                    <td>
-                      <TipWrap text={item.ticariTanim ?? item.description ?? ''} minLen={18}>
-                        <input
-                          disabled={locked}
-                          className="ey-ed"
-                          style={{ width: 230 }}
-                          value={item.ticariTanim ?? item.description ?? ''}
-                          onChange={(e) => onLineChange(index, { ticariTanim: e.target.value })}
-                          onBlur={onLineBlur}
-                        />
-                      </TipWrap>
-                    </td>
-                    <td>
-                      <TipWrap text={item.malzemeNo ?? ''} minLen={14}>
-                        <input
-                          disabled={locked}
-                          className="ey-ed ey-mono"
-                          style={{ width: 130 }}
-                          value={item.malzemeNo ?? ''}
-                          onChange={(e) => onLineChange(index, { malzemeNo: e.target.value })}
-                          onBlur={onLineBlur}
-                        />
-                      </TipWrap>
-                    </td>
-                    <td>
-                      <TipWrap text={item.gtip === '—' ? '' : (item.gtip ?? '')} minLen={14}>
-                        <input
-                          disabled={locked}
-                          className="ey-ed ey-mono"
-                          style={{ width: 125 }}
-                          value={item.gtip === '—' ? '' : (item.gtip ?? '')}
-                          onChange={(e) => onLineChange(index, { gtip: e.target.value })}
-                          onBlur={onLineBlur}
-                        />
-                      </TipWrap>
-                    </td>
-                    <td className="r">
-                      <input
-                        disabled={locked}
-                        className="ey-ed r ey-num"
-                        style={{ width: 72 }}
-                        value={item.quantity === '—' ? '' : (item.quantity ?? '')}
-                        onChange={(e) => onLineChange(index, applyWeightQuantity({ ...item, quantity: e.target.value }))}
-                        onBlur={onLineBlur}
-                      />
-                    </td>
-                    <td className={needUnit ? 'sorun' : undefined}>
-                      <select
-                        disabled={locked || !codesReady}
-                        className={needUnit ? undefined : 'ey-ed ey-mono'}
-                        value={unitSelect}
-                        onChange={(e) => onLineChange(index, applyWeightQuantity({ ...item, miktarBirimi: e.target.value }))}
-                        onBlur={onLineBlur}
-                      >
-                        <option value="">Seçin</option>
-                        {!unitValue && rawUnit && !codesReady && (
-                          <option value={rawUnit}>{rawUnit}</option>
-                        )}
-                        {codes.miktar.map((opt) => <option key={opt.ediKodu} value={opt.ediKodu}>{opt.label}</option>)}
-                      </select>
-                      {needUnit
-                        ? <span className="ey-kay" style={{ color: '#7a5a16' }}>{item.miktarBirimi ? `"${item.miktarBirimi}" Evrim'de yok` : 'Evrim kodu seçin'}</span>
-                        : <span className="ey-kay">{unitOpt?.label?.split(' · ')[1] || (!codesReady ? rawUnit : unitValue)}</span>}
-                    </td>
-                    <td className="r">
-                      <input
-                        disabled={locked}
-                        className="ey-ed r ey-num"
-                        style={{ width: 82 }}
-                        value={item.birimFiyat === '—' ? '' : (item.birimFiyat ?? '')}
-                        onChange={(e) => onLineChange(index, { birimFiyat: e.target.value })}
-                        onBlur={onLineBlur}
-                      />
-                    </td>
-                    <td className="r ey-num">{item.kiymet || '—'}</td>
-                    <td className={needMense ? 'sorun' : undefined}>
-                      <TipWrap
-                        text={menseOpt?.label || (!codesReady ? rawMense : '') || menseSelect}
-                        minLen={10}
-                      >
-                        <SearchableCodeField
-                          disabled={locked || !codesReady}
-                          className={needMense ? 'ey-ed ey-mono' : 'ey-ed ey-mono'}
-                          style={{ maxWidth: 148 }}
-                          value={menseValue}
-                          displayValue={
-                            menseOpt?.label
-                            || (!codesReady && rawMense ? rawMense : '')
-                          }
-                          options={menseSearchOptions}
-                          placeholder="Kod ya da ad yazın"
-                          title={menseOpt?.label || undefined}
-                          onSelect={(code) => onLineChange(index, { mense: code })}
-                          onBlurExtra={onLineBlur}
-                        />
-                      </TipWrap>
-                      {needMense
-                        ? <span className="ey-kay" style={{ color: '#7a5a16' }}>{item.mense && item.mense !== '—' ? `"${item.mense}" Evrim'de eşleşmedi` : 'Kalemde ve açıklamada yok'}</span>
-                        : <span className="ey-kay">{menseOpt?.yUlke || menseOpt?.ulke || (!codesReady ? rawMense : menseValue)}</span>}
-                    </td>
-                    <td>
-                      <TipWrap text={codes.kap.find((opt) => opt.kod === kapValue)?.label || kapValue} minLen={8}>
-                        <SearchableCodeField
-                          disabled={locked || !codesReady}
-                          className="ey-ed ey-mono"
-                          style={{ maxWidth: 120 }}
-                          value={kapValue}
-                          displayValue={codes.kap.find((opt) => opt.kod === kapValue)?.label || ''}
-                          options={kapSearchOptions}
-                          placeholder="Kod ya da ad"
-                          allowEmpty
-                          onSelect={(code) => onLineChange(index, { kapCinsi: code })}
-                          onBlurExtra={onLineBlur}
-                        />
-                      </TipWrap>
-                      <span className="ey-kay">{kapValue ? 'XML' : 'faturada yok'}</span>
-                    </td>
-                    <td className="r ey-num">
-                      {item.netKg && item.netKg !== '—' ? item.netKg : <span style={{ color: 'var(--muted)' }}>—</span>}
-                    </td>
-                    <td>
-                      {(() => {
-                        const tip = (item.imalatciTipi === 'I' || item.imalatciTipi === 'T')
-                          ? item.imalatciTipi
-                          : imalatciTipiFromMense(item.mense, codes.mense);
-                        const id = item.imalatci || (gonderenNo != null ? String(gonderenNo) : '');
-                        const fromSender = !item.imalatci && gonderenNo != null;
-                        const ad = id
-                          ? (firmaAdByNo[id]
-                            || (fromSender || (gonderenNo != null && id === String(gonderenNo))
-                              ? fv(fieldValues, 'Gönderici / İhracatçı Ünvanı')
-                              : ''))
-                          : '';
-                        if (!tip && !id) {
-                          return <span style={{ color: 'var(--muted)' }}>Menşe / gönderici bekleniyor</span>;
-                        }
-                        const label = ad ? `${id} – ${ad}` : id;
-                        return (
-                          <TipWrap text={label} minLen={18}>
-                            {tip ? (
-                              <span className={`ey-bdg ${tip === 'I' ? 'ey-b-ok' : 'ey-b-blue'}`}>{tip}</span>
-                            ) : null}
-                            {' '}
-                            {id
-                              ? <span className="ey-mono">{label}</span>
-                              : <span style={{ color: 'var(--muted)' }}>—</span>}
-                            <span className="ey-kay">
-                              {item.imalatci
-                                ? 'kalem'
-                                : fromSender
-                                  ? 'gönderici · menşe tipi'
-                                  : tip
-                                    ? 'menşe tipi · ID göndericiden'
-                                    : 'menşeye göre'}
-                            </span>
-                          </TipWrap>
-                        );
-                      })()}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-            <tfoot>
-              <tr>
-                <td colSpan={8}>{filtre === 'sorun' ? 'Seçim gereken kalemler' : 'Toplam'}</td>
-                <td className="r ey-num">
-                  {kalemToplam.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {faturaCurrency}
-                </td>
-                <td colSpan={4} style={{ fontWeight: 400, color: 'var(--muted)', fontSize: 12 }}>
-                  {filtre === 'sorun'
-                    ? ''
-                    : faturaToplam > 0 && Math.abs(kalemToplam - faturaToplam) > 0.05
-                      ? <span style={{ color: 'var(--warn)' }}>Fatura toplamından {(kalemToplam - faturaToplam).toLocaleString('tr-TR', { minimumFractionDigits: 2 })} {faturaCurrency} farklı</span>
-                      : 'Fatura toplamıyla aynı'}
-                </td>
-              </tr>
-            </tfoot>
-          </table>
-        </div>
-        <div className="ey-legend">
-          <span>Hücreye tıklayıp değiştirebilirsiniz</span>
-          <span>Gri yazı: değerin nereden geldiği</span>
-          <span>
-            <span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 3, background: 'var(--warn-tint)', border: '1px solid #e8d0a2', verticalAlign: -1 }} /> Seçim gerekiyor
-          </span>
-          <span>
-            <span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 3, background: 'var(--accent-tint)', verticalAlign: -1 }} /> Kullanıcı seçti / değiştirdi
-          </span>
-          <span>
-            <span className="ey-bdg ey-b-ok">I</span> imalatçı · <span className="ey-bdg ey-b-blue">T</span> tedarikçi
-          </span>
-        </div>
-      </section>
+      <ExportWritingKalemler
+        lineItems={lineItems}
+        visible={visible}
+        filtre={filtre}
+        setFiltre={setFiltre}
+        sorunluCount={sorunluIndexes.size}
+        kalemlerTamam={kalemlerTamam}
+        kalemToplam={kalemToplam}
+        faturaToplam={faturaToplam}
+        faturaCurrency={faturaCurrency}
+        codes={codes}
+        codesReady={codesReady}
+        menseSearchOptions={menseSearchOptions}
+        kapSearchOptions={kapSearchOptions}
+        locked={locked}
+        gonderenNo={gonderenNo}
+        firmaAdByNo={firmaAdByNo}
+        gonderenUnvan={fv(fieldValues, 'Gönderici / İhracatçı Ünvanı')}
+        onLineChange={onLineChange}
+        onLineBlur={onLineBlur}
+      />
     </div>
   );
 }
+
+type VisibleKalem = { item: BeyannameLineItem; index: number };
+
+interface ExportWritingKalemlerProps {
+  lineItems: BeyannameLineItem[];
+  visible: VisibleKalem[];
+  filtre: 'tumu' | 'sorun';
+  setFiltre: (value: 'tumu' | 'sorun') => void;
+  sorunluCount: number;
+  kalemlerTamam: boolean;
+  kalemToplam: number;
+  faturaToplam: number;
+  faturaCurrency: string;
+  codes: EvrimCodeOptions;
+  codesReady: boolean;
+  menseSearchOptions: SearchableOption[];
+  kapSearchOptions: SearchableOption[];
+  locked: boolean;
+  gonderenNo: number | null;
+  firmaAdByNo: Record<string, string>;
+  gonderenUnvan: string;
+  onLineChange: (index: number, patch: Partial<BeyannameLineItem>) => void;
+  onLineBlur: () => void;
+}
+
+/** XML chip geçişinde yeniden çizilmesin — kalemler tüm faturalar için ortak. */
+const ExportWritingKalemler = memo(function ExportWritingKalemler({
+  lineItems,
+  visible,
+  filtre,
+  setFiltre,
+  sorunluCount,
+  kalemlerTamam,
+  kalemToplam,
+  faturaToplam,
+  faturaCurrency,
+  codes,
+  codesReady,
+  menseSearchOptions,
+  kapSearchOptions,
+  locked,
+  gonderenNo,
+  firmaAdByNo,
+  gonderenUnvan,
+  onLineChange,
+  onLineBlur,
+}: ExportWritingKalemlerProps) {
+  return (
+    <section className="ey-card" aria-labelledby="ey-b3">
+      <div className="ey-card-h">
+        <div>
+          <h3 id="ey-b3">
+            <span className={`ey-adim${kalemlerTamam ? ' tamam' : ''}`}>4</span>
+            Kalemler
+          </h3>
+          <p className="ey-sub">
+            {lineItems.length} kalem · {sorunluCount
+              ? `${sorunluCount} kalemde seçim gerekiyor`
+              : 'hepsi Evrim kodlarıyla eşleşti'}
+          </p>
+        </div>
+        <div style={{ display: 'flex', gap: 7, alignItems: 'center' }}>
+          <span style={{ fontSize: 12, color: 'var(--muted)' }}>Göster:</span>
+          <button type="button" className={`ey-btn${filtre === 'tumu' ? ' secili' : ''}`} onClick={() => setFiltre('tumu')}>
+            Tümü {lineItems.length}
+          </button>
+          <button
+            type="button"
+            className={`ey-btn${filtre === 'sorun' ? ' secili' : ''}`}
+            disabled={sorunluCount === 0}
+            onClick={() => setFiltre('sorun')}
+          >
+            Seçim gerekiyor {sorunluCount}
+          </button>
+        </div>
+      </div>
+
+      <div className="ey-tsar">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Fatura no</th>
+              <th>Ticari tanım</th>
+              <th>Mal kodu</th>
+              <th>GTİP</th>
+              <th className="r">Miktar</th>
+              <th>Birim</th>
+              <th className="r">Birim fiyat</th>
+              <th className="r">Toplam fiyat</th>
+              <th>Menşe</th>
+              <th>Kap cinsi</th>
+              <th className="r">Net KG</th>
+              <th>İmalatçı</th>
+            </tr>
+          </thead>
+          <tbody>
+            {visible.map(({ item, index }) => {
+              const rawUnit = fv({ v: item.miktarBirimi ?? '' }, 'v');
+              const rawMense = fv({ v: item.mense ?? '' }, 'v');
+              const unitValue = resolveMiktarEdi(item.miktarBirimi, codes.miktar);
+              const menseValue = resolveMenseUlkeNo(item.mense, codes.mense);
+              const kapValue = resolveKapValue(item.kapCinsi ?? '', codes.kap);
+              const unitSelect = unitValue || (!codesReady ? rawUnit : '');
+              const menseSelect = menseValue || (!codesReady ? rawMense : '');
+              const needUnit = codesReady && !unitValue;
+              const needMense = codesReady && !menseValue;
+              const unitOpt = codes.miktar.find((opt) => opt.ediKodu === unitValue);
+              const menseOpt = codes.mense.find((opt) => opt.ulkeNo === menseValue);
+              return (
+                <tr key={`${item.lineNo}-${index}`} style={{ contentVisibility: 'auto', containIntrinsicSize: '0 44px' }}>
+                  <td className="ey-num" style={{ color: 'var(--muted)' }}>{item.lineNo || index + 1}</td>
+                  <td>
+                    <TipWrap text={item.faturaNo ?? ''} minLen={14}>
+                      <input
+                        disabled={locked}
+                        className="ey-ed ey-mono"
+                        style={{ width: 118 }}
+                        value={item.faturaNo ?? ''}
+                        onChange={(e) => onLineChange(index, { faturaNo: e.target.value })}
+                        onBlur={onLineBlur}
+                      />
+                    </TipWrap>
+                  </td>
+                  <td>
+                    <TipWrap text={item.ticariTanim ?? item.description ?? ''} minLen={18}>
+                      <input
+                        disabled={locked}
+                        className="ey-ed"
+                        style={{ width: 230 }}
+                        value={item.ticariTanim ?? item.description ?? ''}
+                        onChange={(e) => onLineChange(index, { ticariTanim: e.target.value })}
+                        onBlur={onLineBlur}
+                      />
+                    </TipWrap>
+                  </td>
+                  <td>
+                    <TipWrap text={item.malzemeNo ?? ''} minLen={14}>
+                      <input
+                        disabled={locked}
+                        className="ey-ed ey-mono"
+                        style={{ width: 130 }}
+                        value={item.malzemeNo ?? ''}
+                        onChange={(e) => onLineChange(index, { malzemeNo: e.target.value })}
+                        onBlur={onLineBlur}
+                      />
+                    </TipWrap>
+                  </td>
+                  <td>
+                    <TipWrap text={item.gtip === '—' ? '' : (item.gtip ?? '')} minLen={14}>
+                      <input
+                        disabled={locked}
+                        className="ey-ed ey-mono"
+                        style={{ width: 125 }}
+                        value={item.gtip === '—' ? '' : (item.gtip ?? '')}
+                        onChange={(e) => onLineChange(index, { gtip: e.target.value })}
+                        onBlur={onLineBlur}
+                      />
+                    </TipWrap>
+                  </td>
+                  <td className="r">
+                    <input
+                      disabled={locked}
+                      className="ey-ed r ey-num"
+                      style={{ width: 72 }}
+                      value={item.quantity === '—' ? '' : (item.quantity ?? '')}
+                      onChange={(e) => onLineChange(index, applyWeightQuantity({ ...item, quantity: e.target.value }))}
+                      onBlur={onLineBlur}
+                    />
+                  </td>
+                  <td className={needUnit ? 'sorun' : undefined}>
+                    <select
+                      disabled={locked || !codesReady}
+                      className={needUnit ? undefined : 'ey-ed ey-mono'}
+                      value={unitSelect}
+                      onChange={(e) => onLineChange(index, applyWeightQuantity({ ...item, miktarBirimi: e.target.value }))}
+                      onBlur={onLineBlur}
+                    >
+                      <option value="">Seçin</option>
+                      {!unitValue && rawUnit && !codesReady && (
+                        <option value={rawUnit}>{rawUnit}</option>
+                      )}
+                      {codes.miktar.map((opt) => <option key={opt.ediKodu} value={opt.ediKodu}>{opt.label}</option>)}
+                    </select>
+                    {needUnit
+                      ? <span className="ey-kay" style={{ color: '#7a5a16' }}>{item.miktarBirimi ? `"${item.miktarBirimi}" Evrim'de yok` : 'Evrim kodu seçin'}</span>
+                      : <span className="ey-kay">{unitOpt?.label?.split(' · ')[1] || (!codesReady ? rawUnit : unitValue)}</span>}
+                  </td>
+                  <td className="r">
+                    <input
+                      disabled={locked}
+                      className="ey-ed r ey-num"
+                      style={{ width: 82 }}
+                      value={item.birimFiyat === '—' ? '' : (item.birimFiyat ?? '')}
+                      onChange={(e) => onLineChange(index, { birimFiyat: e.target.value })}
+                      onBlur={onLineBlur}
+                    />
+                  </td>
+                  <td className="r ey-num">{item.kiymet || '—'}</td>
+                  <td className={needMense ? 'sorun' : undefined}>
+                    <TipWrap
+                      text={menseOpt?.label || (!codesReady ? rawMense : '') || menseSelect}
+                      minLen={10}
+                    >
+                      <SearchableCodeField
+                        disabled={locked || !codesReady}
+                        className="ey-ed ey-mono"
+                        style={{ maxWidth: 148 }}
+                        value={menseValue}
+                        displayValue={
+                          menseOpt?.label
+                          || (!codesReady && rawMense ? rawMense : '')
+                        }
+                        options={menseSearchOptions}
+                        placeholder="Kod ya da ad yazın"
+                        title={menseOpt?.label || undefined}
+                        onSelect={(code) => onLineChange(index, { mense: code })}
+                        onBlurExtra={onLineBlur}
+                      />
+                    </TipWrap>
+                    {needMense
+                      ? <span className="ey-kay" style={{ color: '#7a5a16' }}>{item.mense && item.mense !== '—' ? `"${item.mense}" Evrim'de eşleşmedi` : 'Kalemde ve açıklamada yok'}</span>
+                      : <span className="ey-kay">{menseOpt?.yUlke || menseOpt?.ulke || (!codesReady ? rawMense : menseValue)}</span>}
+                  </td>
+                  <td>
+                    <TipWrap text={codes.kap.find((opt) => opt.kod === kapValue)?.label || kapValue} minLen={8}>
+                      <SearchableCodeField
+                        disabled={locked || !codesReady}
+                        className="ey-ed ey-mono"
+                        style={{ maxWidth: 120 }}
+                        value={kapValue}
+                        displayValue={codes.kap.find((opt) => opt.kod === kapValue)?.label || ''}
+                        options={kapSearchOptions}
+                        placeholder="Kod ya da ad"
+                        allowEmpty
+                        onSelect={(code) => onLineChange(index, { kapCinsi: code })}
+                        onBlurExtra={onLineBlur}
+                      />
+                    </TipWrap>
+                    <span className="ey-kay">{kapValue ? 'XML' : 'faturada yok'}</span>
+                  </td>
+                  <td className="r ey-num">
+                    {item.netKg && item.netKg !== '—' ? item.netKg : <span style={{ color: 'var(--muted)' }}>—</span>}
+                  </td>
+                  <td>
+                    {(() => {
+                      const tip = (item.imalatciTipi === 'I' || item.imalatciTipi === 'T')
+                        ? item.imalatciTipi
+                        : imalatciTipiFromMense(item.mense, codes.mense);
+                      const id = item.imalatci || (gonderenNo != null ? String(gonderenNo) : '');
+                      const fromSender = !item.imalatci && gonderenNo != null;
+                      const ad = id
+                        ? (firmaAdByNo[id]
+                          || (fromSender || (gonderenNo != null && id === String(gonderenNo))
+                            ? gonderenUnvan
+                            : ''))
+                        : '';
+                      if (!tip && !id) {
+                        return <span style={{ color: 'var(--muted)' }}>Menşe / gönderici bekleniyor</span>;
+                      }
+                      const label = ad ? `${id} – ${ad}` : id;
+                      return (
+                        <TipWrap text={label} minLen={18}>
+                          {tip ? (
+                            <span className={`ey-bdg ${tip === 'I' ? 'ey-b-ok' : 'ey-b-blue'}`}>{tip}</span>
+                          ) : null}
+                          {' '}
+                          {id
+                            ? <span className="ey-mono">{label}</span>
+                            : <span style={{ color: 'var(--muted)' }}>—</span>}
+                          <span className="ey-kay">
+                            {item.imalatci
+                              ? 'kalem'
+                              : fromSender
+                                ? 'gönderici · menşe tipi'
+                                : tip
+                                  ? 'menşe tipi · ID göndericiden'
+                                  : 'menşeye göre'}
+                          </span>
+                        </TipWrap>
+                      );
+                    })()}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+          <tfoot>
+            <tr>
+              <td colSpan={8}>{filtre === 'sorun' ? 'Seçim gereken kalemler' : 'Toplam'}</td>
+              <td className="r ey-num">
+                {kalemToplam.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {faturaCurrency}
+              </td>
+              <td colSpan={4} style={{ fontWeight: 400, color: 'var(--muted)', fontSize: 12 }}>
+                {filtre === 'sorun'
+                  ? ''
+                  : faturaToplam > 0 && Math.abs(kalemToplam - faturaToplam) > 0.05
+                    ? <span style={{ color: 'var(--warn)' }}>Fatura toplamından {(kalemToplam - faturaToplam).toLocaleString('tr-TR', { minimumFractionDigits: 2 })} {faturaCurrency} farklı</span>
+                    : 'Fatura toplamıyla aynı'}
+              </td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <div className="ey-legend">
+        <span>Hücreye tıklayıp değiştirebilirsiniz</span>
+        <span>Gri yazı: değerin nereden geldiği</span>
+        <span>
+          <span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 3, background: 'var(--warn-tint)', border: '1px solid #e8d0a2', verticalAlign: -1 }} /> Seçim gerekiyor
+        </span>
+        <span>
+          <span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 3, background: 'var(--accent-tint)', verticalAlign: -1 }} /> Kullanıcı seçti / değiştirdi
+        </span>
+        <span>
+          <span className="ey-bdg ey-b-ok">I</span> imalatçı · <span className="ey-bdg ey-b-blue">T</span> tedarikçi
+        </span>
+      </div>
+    </section>
+  );
+});
