@@ -273,6 +273,44 @@ export default function ExportWritingPanel({
     return () => { cancelled = true; };
   }, [record.id, gonderenNo, aliciNo]);
 
+  // Kalem imalatçı ID'leri (ASTOR/ELTAŞ vb.) göndericiden farklıysa unvanı Evrim'den çöz.
+  useEffect(() => {
+    const missing = Array.from(
+      new Set(
+        lineItems
+          .map((item) => String(item.imalatci ?? '').trim())
+          .filter((id) => /^\d+$/.test(id) && !firmaAdByNo[id])
+      )
+    );
+    if (missing.length === 0) return;
+    let cancelled = false;
+    void (async () => {
+      const found: Record<string, string> = {};
+      await Promise.all(
+        missing.map(async (id) => {
+          try {
+            const result = await apiGetJson<{ items: GonderenHit[] }>(
+              `/api/evrim-lookup/gonderen?q=${encodeURIComponent(id)}&limit=5`
+            );
+            const hit = (result?.items ?? []).find((row) => String(row.gonderenNo) === id);
+            if (hit?.unvan) found[id] = hit.unvan;
+          } catch {
+            /* ignore */
+          }
+        })
+      );
+      if (cancelled || Object.keys(found).length === 0) return;
+      setFirmaAdByNo((prev) => {
+        const next = { ...prev };
+        for (const [id, unvan] of Object.entries(found)) {
+          if (!next[id]) next[id] = unvan;
+        }
+        return next;
+      });
+    })();
+    return () => { cancelled = true; };
+  }, [record.id, lineItems, firmaAdByNo]);
+
   const kalemToplam = lineItems.reduce((sum, item) => sum + parseTrNumber(String(item.kiymet ?? '')), 0);
   const menseSearchOptions = useMemo(() => toSearchableMenseOptions(codes.mense), [codes.mense]);
   const kapSearchOptions = useMemo(() => toSearchableKapOptions(codes.kap), [codes.kap]);
