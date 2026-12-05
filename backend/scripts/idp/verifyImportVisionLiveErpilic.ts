@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import mongoose from "mongoose";
 import { env } from "../../src/config/env.js";
 import { DocumentType } from "../../src/common/enums/documentType.js";
@@ -27,8 +28,10 @@ import { IMPORT_EXTRACTION_KNOWLEDGE_VERSION } from "../../src/modules/idp/llm/i
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-const defaultPdf = path.resolve(
-  "C:\\Users\\Semih\\Desktop\\ExportDeclaration\\Faturalar\\set invoice atr 10203688 - 3708759 - sh 32814 - er pilic (1).pdf"
+const defaultPdf = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "import-e2e-erpilic",
+  "erpilic-invoice-atr-mvp.pdf",
 );
 
 async function waitTerminal(runId: string, timeout = 180 * 60_000) {
