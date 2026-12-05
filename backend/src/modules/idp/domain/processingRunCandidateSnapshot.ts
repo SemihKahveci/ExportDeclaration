@@ -27,11 +27,16 @@ export function buildProcessingRunCandidateSnapshot(extraction: CandidateExtract
         if (candidate.field !== field) {
           throw new Error(`Candidate ${candidate.candidateId} field mismatch: ${candidate.field} != ${field}`);
         }
-        if (candidateIds.has(candidate.candidateId)) {
-          throw new Error(`Duplicate declaration candidate id in ProcessingRun snapshot: ${candidate.candidateId}`);
+        // Multi-doc packages (invoice+ATR) may emit identical extractor-local ids
+        // across segments; declaration snapshot ids must be run-unique.
+        const scopedCandidateId = candidate.candidateId.startsWith(`${segment.segmentId}:`)
+          ? candidate.candidateId
+          : `${segment.segmentId}:${candidate.candidateId}`;
+        if (candidateIds.has(scopedCandidateId)) {
+          throw new Error(`Duplicate declaration candidate id in ProcessingRun snapshot: ${scopedCandidateId}`);
         }
-        candidateIds.add(candidate.candidateId);
-        (fields[field] ??= []).push(candidate);
+        candidateIds.add(scopedCandidateId);
+        (fields[field] ??= []).push({ ...candidate, candidateId: scopedCandidateId });
       }
     }
   }

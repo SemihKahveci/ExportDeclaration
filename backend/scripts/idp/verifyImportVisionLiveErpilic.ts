@@ -80,7 +80,10 @@ async function main() {
       _id: declarationId,
       companyId,
       status: "DRAFT",
-      operation: { operationType: "ithalat" },
+      operation: {
+        ref: `IMPORT-LIVE-${Date.now()}`,
+        operationType: "ithalat",
+      },
       normalizedData: {},
     });
     const stat = await fs.stat(pdfPath);
