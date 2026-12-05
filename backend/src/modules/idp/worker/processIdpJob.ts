@@ -29,6 +29,17 @@ import { tryOrchestrateDeclarationLlmAssistAfterProcessing } from "../llm/declar
 import { tryAssessDeclarationExceptionsAfterProcessing } from "../domain/declarationExceptionLifecycle.service.js";
 import { fuseInvoiceVisionIntoWorkerCandidates } from "../llm/invoiceProductionWorkerFusion.js";
 import { advanceNewRequestAfterParse } from "../../declarations/newRequestAdvance.service.js";
+import { DeclarationModel } from "../../declarations/declaration.model.js";
+import {
+  CandidateExtractionStatus,
+  type CandidateExtractionEnvelope,
+} from "../domain/candidateExtraction.types.js";
+import { ClassifiedDocumentType } from "../domain/segmentClassification.types.js";
+import {
+  isIthalatProcessingLane,
+  resolveDeclarationProcessingLane,
+  type DeclarationProcessingLaneValue,
+} from "../domain/declarationProcessingLane.js";
 
 function log(event: string, fields: Record<string, unknown> = {}) {
   console.log(JSON.stringify({ event, ...fields }));
@@ -236,9 +247,43 @@ export async function processIdpJob(processingRunId: string, options: { allowCom
     const isInvoiceDocument = file.type === DocumentType.INVOICE;
     const isEInvoiceXml = file.type === DocumentType.E_INVOICE_XML;
 
+    const declarationMeta = await DeclarationModel.findById(run.declarationId)
+      .select({ "operation.operationType": 1 })
+      .lean();
+    const processingLane: DeclarationProcessingLaneValue = resolveDeclarationProcessingLane(
+      (declarationMeta as { operation?: { operationType?: string } } | null)?.operation?.operationType
+    );
+    log("idp.lane.resolved", {
+      jobId: processingRunId,
+      lane: processingLane,
+      operationType: (declarationMeta as { operation?: { operationType?: string } } | null)?.operation?.operationType ?? null,
+      fileType: file.type,
+    });
+
     let extractedData: Record<string, unknown>;
 
     if (isEInvoiceXml) {
+      if (isIthalatProcessingLane(processingLane)) {
+        // M1: ithalat asla ubl-ihracat-xml-v1 yoluna girmez (XML gelse bile).
+        log("idp.lane.ithalat.ubl_ihracat_blocked", { jobId: processingRunId });
+        const stubExtraction = ithalatLaneXmlStubExtraction();
+        await persistWorkerCandidateExtraction(run, stubExtraction.candidateExtraction);
+        extractedData = stubExtraction.data;
+        file.extractionStatus = "SUCCESS";
+        file.extractedData = extractedData;
+        file.parseErrors = [];
+        await file.save();
+        run.status = ProcessingStatus.COMPLETED;
+        run.currentStage = ProcessingStage.EXTRACT_CANDIDATES;
+        run.completedAt = new Date();
+        await run.save();
+        await advanceSettledNewRequest(run.companyId, run.declarationId, processingRunId);
+        log("idp.lane.ithalat.ubl_stub_completed", {
+          jobId: processingRunId,
+          durationMs: Date.now() - jobStartedAt,
+        });
+        return;
+      }
       // UBL e-ihracat: Vision/OCR yok. Deterministik parse + Foundation 6 adayları.
       const xmlExtraction = await stage(
         "CANDIDATE_EXTRACT",
@@ -288,29 +333,34 @@ export async function processIdpJob(processingRunId: string, options: { allowCom
         () => extractCandidatesBySegment(file, canonicalDocument!, segments!, classifications!)
       );
 
-      candidateEnvelope = await stage(
-        "VISION_CANDIDATE_FUSION",
-        ProcessingStage.EXTRACT_CANDIDATES,
-        () => fuseInvoiceVisionIntoWorkerCandidates({
-          pdfPath: file.filePath!,
-          canonicalDocument: canonicalDocument!,
-          segments: segments!,
-          classifications: classifications!,
-          candidateEnvelope,
-          forceInvoiceExecution: true,
-          visionCheckpoint: run.visionCandidateCheckpoint,
-          persistVisionCheckpoint: async (checkpoint) => {
-            run.visionCandidateCheckpoint = checkpoint;
-            run.markModified("visionCandidateCheckpoint");
-            await run.save();
-          },
-          persistModelExtractionArtifact: async (artifact) => {
-            run.modelExtractionArtifacts = upsertModelExtractionArtifact(run.modelExtractionArtifacts, artifact);
-            run.markModified("modelExtractionArtifacts");
-            await run.save();
-          }
-        })
-      );
+      if (isIthalatProcessingLane(processingLane)) {
+        // M1: ihracat Vision knowledge/skill ithalat PDF’sine uygulanmaz (M3+ import knowledge).
+        log("idp.lane.ithalat.export_vision_fusion_skipped", { jobId: processingRunId });
+      } else {
+        candidateEnvelope = await stage(
+          "VISION_CANDIDATE_FUSION",
+          ProcessingStage.EXTRACT_CANDIDATES,
+          () => fuseInvoiceVisionIntoWorkerCandidates({
+            pdfPath: file.filePath!,
+            canonicalDocument: canonicalDocument!,
+            segments: segments!,
+            classifications: classifications!,
+            candidateEnvelope,
+            forceInvoiceExecution: true,
+            visionCheckpoint: run.visionCandidateCheckpoint,
+            persistVisionCheckpoint: async (checkpoint) => {
+              run.visionCandidateCheckpoint = checkpoint;
+              run.markModified("visionCandidateCheckpoint");
+              await run.save();
+            },
+            persistModelExtractionArtifact: async (artifact) => {
+              run.modelExtractionArtifacts = upsertModelExtractionArtifact(run.modelExtractionArtifacts, artifact);
+              run.markModified("modelExtractionArtifacts");
+              await run.save();
+            }
+          })
+        );
+      }
 
       await persistWorkerCandidateExtraction(run, candidateEnvelope);
 
@@ -570,4 +620,34 @@ export async function processIdpJob(processingRunId: string, options: { allowCom
     await advanceSettledNewRequest(run.companyId, run.declarationId, processingRunId);
     throw error;
   }
+}
+
+/** İthalat + XML: ubl-ihracat parse edilmez; M2+ import XML lane gelene kadar stub. */
+function ithalatLaneXmlStubExtraction(): {
+  data: Record<string, unknown>;
+  candidateExtraction: CandidateExtractionEnvelope;
+} {
+  const data = {
+    header: {},
+    parties: {},
+    trade: {},
+    transport: {},
+    packageInfo: {},
+    goodsLines: [],
+    processingLane: "ithalat",
+    importLaneStatus: "xml_extract_pending",
+  };
+  const candidateExtraction: CandidateExtractionEnvelope = {
+    version: "1",
+    segments: [{
+      segmentId: "ithalat-xml-stub-1",
+      documentType: ClassifiedDocumentType.INVOICE,
+      status: CandidateExtractionStatus.SKIPPED,
+      extractor: "ithalat-lane-stub-v1",
+      pageNumbers: [1],
+      reason: "ithalat-lane-blocks-ubl-ihracat-xml",
+      data,
+    }],
+  };
+  return { data, candidateExtraction };
 }
