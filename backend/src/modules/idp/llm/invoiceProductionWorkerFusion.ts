@@ -7,8 +7,10 @@ import { bridgeReconciledFoundation8ToCandidates, overlayReconciledFoundation8Ca
 import type { CandidateExtractionEnvelope } from "../domain/candidateExtraction.types.js";
 import type { DocumentSegment } from "../domain/documentSegment.types.js";
 import type { SegmentClassification } from "../domain/segmentClassification.types.js";
-import { ClassifiedDocumentType } from "../domain/segmentClassification.types.js";
+import { ClassifiedDocumentType, type ClassifiedDocumentTypeValue } from "../domain/segmentClassification.types.js";
 import type { FieldCandidateEnvelope } from "../domain/fieldCandidate.types.js";
+import { DeclarationProcessingLane } from "../domain/declarationProcessingLane.js";
+import { IMPORT_EXTRACTION_FIELDS } from "./importExtractionSkill.js";
 import {
   applyDocumentScopedGoodsOriginAuthority,
   canonicalizeCountryFieldCandidates,
@@ -705,6 +707,11 @@ export async function fuseInvoiceVisionIntoWorkerCandidates(params: {
   forceInvoiceExecution?: boolean;
   /** Lane selects Vision skill/knowledge (default ihracat). */
   processingLane?: "ihracat" | "ithalat" | "other";
+  /**
+   * When set, Vision also runs for these classified types (ithalat: INVOICE + ATR).
+   * forceInvoiceExecution still means all segments.
+   */
+  visionDocumentTypes?: ClassifiedDocumentTypeValue[];
 }): Promise<CandidateExtractionEnvelope> {
   const plan = planInvoiceProductionExtraction({
     canonicalDocument: params.canonicalDocument,
@@ -714,15 +721,21 @@ export async function fuseInvoiceVisionIntoWorkerCandidates(params: {
   });
   if (!plan.runVision) return params.candidateEnvelope;
 
+  const isIthalatLane = params.processingLane === DeclarationProcessingLane.ITHALAT;
+  const requestedFields = isIthalatLane ? [...IMPORT_EXTRACTION_FIELDS] : REQUESTED_FIELDS;
+  // M4: ithalat → import Vision skill only; ihracat Foundation 8 specialists kapalı.
+  const foundation8Active = env.foundation8ShadowModelEnabled && !isIthalatLane;
+
   const classificationBySegment = new Map(params.classifications.map((item) => [item.segmentId, item]));
   const segmentById = new Map(params.segments.map((item) => [item.segmentId, item]));
   const provider = params.visionProvider ?? new QwenVisionInvoiceProvider();
   const visionModelIdentity = params.visionModelIdentity ?? env.llmVisionModel.trim();
   const executionKey = [
-    "invoice-vision-v1",
+    isIthalatLane ? "import-vision-v1" : "invoice-vision-v1",
     provider.name,
     visionModelIdentity,
-    [...REQUESTED_FIELDS].sort().join(",")
+    params.processingLane ?? "ihracat",
+    [...requestedFields].sort().join(",")
   ].join("|");
   const { checkpoint: persistedCheckpoint } = prepareInvoiceVisionCheckpoint(
     params.visionCheckpoint,
@@ -739,8 +752,11 @@ export async function fuseInvoiceVisionIntoWorkerCandidates(params: {
     // UNKNOWN; the real holdout showed that a confident *wrong* non-INVOICE
     // classification can otherwise still complete deterministically with no
     // Qwen artifact. Non-INVOICE worker callers do not set forceInvoiceExecution.
+    // İthalat: ATR + commercial invoice via visionDocumentTypes (no blanket force).
     const invoiceSegment = classification.documentType === ClassifiedDocumentType.INVOICE
-      || params.forceInvoiceExecution === true;
+      || params.forceInvoiceExecution === true
+      || (Array.isArray(params.visionDocumentTypes)
+        && params.visionDocumentTypes.includes(classification.documentType));
     if (!invoiceSegment) continue;
 
     // Vision is the semantic primary path, so it must not depend on a
@@ -768,7 +784,7 @@ export async function fuseInvoiceVisionIntoWorkerCandidates(params: {
       renderPage: params.renderVisionPage ?? (async (pageNumber) => (await renderInvoicePagesForVision(params.pdfPath, [pageNumber]))[0]!),
       request: {
         version: "1",
-        requestedFields: REQUESTED_FIELDS,
+        requestedFields,
         nativeText: "",
         ocrText: "",
         verifiedKnowledge: [],
@@ -778,7 +794,8 @@ export async function fuseInvoiceVisionIntoWorkerCandidates(params: {
       // Foundation 8 specialists already own domain-targeted recovery. Running the
       // legacy PAGE_IMAGE recovery fan-out as well rereads every page several times
       // and can overload the same local Ollama runtime without adding authority.
-      suppressLegacyRecovery: env.foundation8ShadowModelEnabled,
+      // İthalat MVP: F8 kapalı; legacy recovery da kapalı (tek Vision geçişi).
+      suppressLegacyRecovery: foundation8Active || isIthalatLane,
       onPageCheckpoint: async (page) => {
         segmentCheckpoint.pages[String(page.pageNumber)] = {
           status: page.status,
@@ -915,7 +932,7 @@ export async function fuseInvoiceVisionIntoWorkerCandidates(params: {
     // 8.23: once Foundation 8 specialists are active, they are the sole targeted
     // semantic recovery layer. Keep the planner audit, but execute no legacy
     // adaptive PAGE_IMAGE recovery actions in parallel with specialist recovery.
-    const executableAdaptiveRecoveryPlan = env.foundation8ShadowModelEnabled
+    const executableAdaptiveRecoveryPlan = foundation8Active || isIthalatLane
       ? { ...adaptiveRecoveryPlan, actions: [] }
       : adaptiveRecoveryPlan;
     const adaptiveRecoveryExecution = await executeInvoiceAdaptiveScalarRecovery({
@@ -1032,7 +1049,7 @@ export async function fuseInvoiceVisionIntoWorkerCandidates(params: {
     const goodsTargetPageNumbers = new Set(
       shadowUnderstanding.goodsTable.rows.flatMap(row => row.pageNumbers)
     );
-    const foundation8SpecialistModelAudit = env.foundation8ShadowModelEnabled && env.foundation8TextSpecialistsEnabled && foundation8SpecialistDomains.size > 0
+    const foundation8SpecialistModelAudit = foundation8Active && env.foundation8TextSpecialistsEnabled && foundation8SpecialistDomains.size > 0
       ? await executeFoundation8SpecialistModelShadow({
           bundle: foundation8EvidenceBundle,
           provider: createFoundation8SpecialistProvider(),

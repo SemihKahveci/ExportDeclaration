@@ -254,6 +254,9 @@ export async function processIdpJob(processingRunId: string, options: { allowCom
     const processingLane: DeclarationProcessingLaneValue = resolveDeclarationProcessingLane(
       (declarationMeta as { operation?: { operationType?: string } } | null)?.operation?.operationType
     );
+    // İthalat paketleri ATR olarak da yüklenebilir; Vision extract yolu açılsın.
+    const isIthalatPdfDocument = isIthalatProcessingLane(processingLane)
+      && (file.type === DocumentType.INVOICE || file.type === DocumentType.ATR);
     log("idp.lane.resolved", {
       jobId: processingRunId,
       lane: processingLane,
@@ -334,7 +337,7 @@ export async function processIdpJob(processingRunId: string, options: { allowCom
           : 0,
         invoiceNo: (xmlExtraction.data as { header?: { invoiceNo?: string } }).header?.invoiceNo,
       });
-    } else if (isInvoiceDocument && canonicalDocument && segments?.length && classifications?.length) {
+    } else if ((isInvoiceDocument || isIthalatPdfDocument) && canonicalDocument && segments?.length && classifications?.length) {
       let candidateEnvelope = await stage(
         "CANDIDATE_EXTRACT",
         ProcessingStage.EXTRACT_CANDIDATES,
@@ -342,8 +345,33 @@ export async function processIdpJob(processingRunId: string, options: { allowCom
       );
 
       if (isIthalatProcessingLane(processingLane)) {
-        // M3: import skill/knowledge hazır; M4 Vision extract ithalat lane’inde açılacak.
-        log("idp.lane.ithalat.export_vision_fusion_skipped", { jobId: processingRunId });
+        // M4: ithalat Vision — import skill; yalnız INVOICE + ATR segmentleri.
+        log("idp.lane.ithalat.import_vision_fusion", { jobId: processingRunId });
+        candidateEnvelope = await stage(
+          "VISION_CANDIDATE_FUSION",
+          ProcessingStage.EXTRACT_CANDIDATES,
+          () => fuseInvoiceVisionIntoWorkerCandidates({
+            pdfPath: file.filePath!,
+            canonicalDocument: canonicalDocument!,
+            segments: segments!,
+            classifications: classifications!,
+            candidateEnvelope,
+            forceInvoiceExecution: false,
+            processingLane,
+            visionDocumentTypes: [ClassifiedDocumentType.INVOICE, ClassifiedDocumentType.ATR],
+            visionCheckpoint: run.visionCandidateCheckpoint,
+            persistVisionCheckpoint: async (checkpoint) => {
+              run.visionCandidateCheckpoint = checkpoint;
+              run.markModified("visionCandidateCheckpoint");
+              await run.save();
+            },
+            persistModelExtractionArtifact: async (artifact) => {
+              run.modelExtractionArtifacts = upsertModelExtractionArtifact(run.modelExtractionArtifacts, artifact);
+              run.markModified("modelExtractionArtifacts");
+              await run.save();
+            }
+          })
+        );
       } else {
         candidateEnvelope = await stage(
           "VISION_CANDIDATE_FUSION",
