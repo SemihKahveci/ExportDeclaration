@@ -131,6 +131,11 @@ router.post(
   asyncHandler(ctrl.postExportDeclarationWorkbook)
 );
 router.post(
+  "/:id/exports/ithalat-declaration-excel",
+  requireAnyCapability("beyanname.view", "beyanname.write", "beyanname.approve"),
+  asyncHandler(ctrl.postExportIthalatDeclarationWorkbook)
+);
+router.post(
   "/:id/exports/ubl-ihracat",
   requireAnyCapability("beyanname.view", "beyanname.write", "beyanname.approve"),
   asyncHandler(ctrl.postExportUblIhracat)

@@ -441,6 +441,7 @@ export function toBeyannameRecord(d: BackendDeclaration, docs: UploadedDocument[
     tescilNo: op?.tescilNo ?? (d.generatedXmlPath ? refFromId(d) : "—"),
     customer: op?.customerName ?? norm.parties.buyer?.name ?? norm.parties.seller?.name ?? "—",
     customerId: op?.customerId ?? d.companyId,
+    operationType: String(op?.operationType ?? "").trim(),
     rejim: (norm.evrimHeader?.rejim as string) ?? "10 — İhracat",
     durumLabel: durumLabelOf(d),
     status: STATUS_TO_BEYANNAME[d.status] ?? "taslak",

@@ -575,6 +575,8 @@ export interface BeyannameRecord {
   customer: string;
   /** Maps customer ID used to look up declaration field rules */
   customerId: string;
+  /** operation.operationType — yazım/Excel lane (ihracat|ithalat|…) */
+  operationType: string;
   rejim: string;
   durumLabel: string;
   status: BeyannameStatus;

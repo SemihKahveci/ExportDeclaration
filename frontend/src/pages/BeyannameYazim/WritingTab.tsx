@@ -14,7 +14,9 @@ import Button from '../../components/ui/Button';
 import Pill from '../../components/ui/Pill';
 import DocFieldPickerModal from './DocFieldPickerModal';
 import ExportWritingPanel from './ExportWritingPanel';
+import ImportWritingPanel from './ImportWritingPanel';
 import { isExportRegime } from './exportRegime';
+import { isExportOperation, isImportOperation } from './operationLane';
 import { useToast } from '../../components/ui/Toast';
 
 // ─── Default-expanded groups ──────────────────────────────────────────────────
@@ -674,7 +676,9 @@ export default function WritingTab({
   const totalConflicts = conflictFields.size;
   const filledCount    = Object.values(fieldValues).filter(Boolean).length;
   const mappedCount    = mappings.length;
-  const exportMode = isExportRegime(record.rejim);
+  // Önce operationType; yoksa legacy rejim fallback (eski ihracat dosyaları).
+  const importMode = isImportOperation(record.operationType);
+  const exportMode = !importMode && (isExportOperation(record.operationType) || isExportRegime(record.rejim));
 
   const recordSidePanel = (
     <div className="w-[280px] shrink-0 flex flex-col gap-3">
@@ -744,6 +748,20 @@ export default function WritingTab({
       </Card>
     </div>
   );
+
+  if (importMode) {
+    return (
+      <ImportWritingPanel
+        record={record}
+        fieldValues={fieldValues}
+        lineItems={lineItems}
+        locked={locked}
+        onFieldChange={handleValueChange}
+        onLineChange={handleLineChange}
+        onLineBlur={() => { void queueLineSave().catch(() => { toast('Kalem alanları kaydedilemedi.'); }); }}
+      />
+    );
+  }
 
   if (exportMode) {
     return (

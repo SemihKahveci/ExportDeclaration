@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { ChevronLeft, CheckCheck, Download, Loader2, AlertTriangle, RotateCcw, Send, Truck, Ship, Plane, Search, X } from 'lucide-react';
 import type { BeyannameListeItem, BeyannameRecord, TransportMode } from '../../types';
 import { beyannameService, beyannameListeService } from '../../services/declarations';
-import { downloadDeclarationExcel } from '../../api/declarationApi';
+import { downloadDeclarationExcel, downloadIthalatDeclarationExcel } from '../../api/declarationApi';
+import { isImportOperation } from '../BeyannameYazim/operationLane';
 import StatCard from '../../components/ui/StatCard';
 import { Card, CardHead } from '../../components/ui/Card';
 import Pill from '../../components/ui/Pill';
@@ -49,10 +50,12 @@ export default function BeyannameOnayPage() {
   const [returnNote, setReturnNote] = useState('');
   const [returning, setReturning] = useState(false);
 
-  async function downloadWorkbook(id: string) {
+  async function downloadWorkbook(id: string, operationType?: string) {
     setDownloading(true);
     try {
-      const file = await downloadDeclarationExcel(id);
+      const file = isImportOperation(operationType)
+        ? await downloadIthalatDeclarationExcel(id)
+        : await downloadDeclarationExcel(id);
       const url = URL.createObjectURL(file.blob);
       const link = document.createElement('a');
       link.href = url;
@@ -185,7 +188,7 @@ export default function BeyannameOnayPage() {
             title={filtered.length === 1 || filtered.some((item) => item.id === selectedId) ? undefined : 'Kaydı açınca bu dosya iner'}
             onClick={() => {
               const target = filtered.length === 1 ? filtered[0] : filtered.find((item) => item.id === selectedId);
-              if (target) void downloadWorkbook(target.id);
+              if (target) void downloadWorkbook(target.id, target.islemTipi);
             }}
           >
             Beyanname İndir
@@ -354,7 +357,7 @@ export default function BeyannameOnayPage() {
               variant="default"
               icon={Download}
               disabled={downloading}
-              onClick={() => void downloadWorkbook(selected.id)}
+              onClick={() => void downloadWorkbook(selected.id, selected.operationType)}
             >
               Beyanname İndir
             </Button>

@@ -85,6 +85,18 @@ export async function downloadDeclarationExcel(id: string): Promise<{ blob: Blob
   return { blob: await res.blob(), filename: match?.[1] || "beyanname.xlsx" };
 }
 
+export async function downloadIthalatDeclarationExcel(id: string): Promise<{ blob: Blob; filename: string }> {
+  const res = await fetch(`${apiBaseUrl()}/api/declarations/${encodeURIComponent(id)}/exports/ithalat-declaration-excel`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: "{}"
+  });
+  if (!res.ok) throw new ApiError(res.statusText, res.status);
+  const match = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "");
+  return { blob: await res.blob(), filename: match?.[1] || "ithalat-beyanname.xlsx" };
+}
+
 export async function transitionApprovalWorkflow(
   id: string,
   body: { action: "SET_SECOND_APPROVAL_REQUIRED"|"SAVE_NOTE"|"APPROVE"|"RETURN_TO_MT"; note?: string; requiresSecondApproval?: boolean }

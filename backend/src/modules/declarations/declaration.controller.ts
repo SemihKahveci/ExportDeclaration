@@ -148,6 +148,19 @@ export async function postExportDeclarationWorkbook(req: Request, res: Response)
   res.send(result.buffer);
 }
 
+export async function postExportIthalatDeclarationWorkbook(req: Request, res: Response): Promise<void> {
+  const { exportIthalatDeclarationWorkbook } = await import("../ithalat-excel/ithalatExcelExport.service.js");
+  const result = await exportIthalatDeclarationWorkbook(req.auth!.operationalCompanyId, req.params.id!);
+  if (!result.ready) {
+    res.status(409).json({ ok: false, code: "IMPORT_EXPORT_NOT_READY", issues: result.issues });
+    return;
+  }
+  res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+  res.setHeader("Content-Disposition", `attachment; filename="${result.filename}"`);
+  res.setHeader("X-Export-Row-Count", String(result.rowCount));
+  res.send(result.buffer);
+}
+
 export async function postExportUblIhracat(req: Request, res: Response): Promise<void> {
   const result = await exportDeclarationAsUnsignedUblIhracat(
     req.auth!.operationalCompanyId,

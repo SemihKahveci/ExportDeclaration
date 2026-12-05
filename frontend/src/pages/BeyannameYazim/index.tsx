@@ -21,6 +21,7 @@ import { listDocuments, reprocessDocument } from '../../api/documentApi';
 import DocumentEvidenceViewer from '../../components/documents/DocumentEvidenceViewer';
 import {
   downloadDeclarationExcel,
+  downloadIthalatDeclarationExcel,
   downloadDeclarationGtipFaultsCsv,
   getDeclarationGtipFaults,
 } from '../../api/declarationApi';
@@ -32,6 +33,7 @@ import {
   type ExportDownloadGateResult,
 } from './exportDownloadGate';
 import { isExportRegime } from './exportRegime';
+import { isImportOperation } from './operationLane';
 import { prefetchEvrimCodeOptions } from './evrimCodeOptionsCache';
 import './exportYazim.css';
 
@@ -325,7 +327,9 @@ export default function BeyannameYazimPage() {
       if (saveDraftRef.current) {
         try { await saveDraftRef.current(); } catch { /* indirme yine denensin */ }
       }
-      const { blob, filename } = await downloadDeclarationExcel(selected.id);
+      const { blob, filename } = isImportOperation(selected.operationType)
+        ? await downloadIthalatDeclarationExcel(selected.id)
+        : await downloadDeclarationExcel(selected.id);
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = url;
@@ -510,7 +514,8 @@ export default function BeyannameYazimPage() {
     );
   }
 
-  const exportDetail = Boolean(selected && isExportRegime(selected.rejim));
+  const importDetail = Boolean(selected && isImportOperation(selected.operationType));
+  const exportDetail = Boolean(selected && !importDetail && isExportRegime(selected.rejim));
 
   // ── Detail view ────────────────────────────────────────────────────────────
   return (

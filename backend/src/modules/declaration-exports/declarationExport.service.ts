@@ -14,6 +14,7 @@ import { resolvePersistentCustomsSupplements } from "../customs-supplements/cust
 import { recordExportAudit } from "../export-audit/exportAudit.service.js";
 import { resolveKapAmbalajForExport } from "../ihracat-excel-ayar/ihracatExcelAyar.service.js";
 import { lookupEvrimFirmaNoByVkn } from "../export-code-tables/evrimVeriTables.js";
+import { isIthalatOperationType } from "../material-records/importMaterialGtipResolver.js";
 
 export interface EvrimExcelExportInput {
   supplements?: ExportDeclarationSupplements;
@@ -82,6 +83,9 @@ export async function exportDeclarationWorkbook(
 
   const declaration = await DeclarationModel.findOne({ _id: declarationId, companyId });
   if (!declaration) throw new HttpError(404, "Beyanname bulunamadı.");
+  if (isIthalatOperationType(declaration.operation?.operationType)) {
+    throw new HttpError(409, "İthalat dosyası için ihracat Excel kullanılamaz; ithalat-declaration-excel rotasını kullanın.");
+  }
   if (!declaration.normalizedData) throw new HttpError(409, "Beyanname henüz normalize edilmemiş.");
 
   const normalized = declaration.normalizedData as NormalizedDeclaration;
