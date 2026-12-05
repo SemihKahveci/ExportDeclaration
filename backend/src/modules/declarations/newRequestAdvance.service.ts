@@ -3,7 +3,13 @@ import { DeclarationModel } from "./declaration.model.js";
 import { missingDocumentsByDeclaration } from "./declaration.service.js";
 import { UploadedDocumentModel } from "../documents/document.model.js";
 import { MaterialRecordModel } from "../material-records/materialRecord.model.js";
-import { gtipMatchIsClean, type GtipGoodsLine, type GtipMaterialRow } from "./customerGtip.service.js";
+import { fillImportMaterialGtipOnDeclaration } from "../material-records/importMaterialGtipResolver.js";
+import {
+  filterMaterialRecordsForOperationType,
+  gtipMatchIsClean,
+  type GtipGoodsLine,
+  type GtipMaterialRow,
+} from "./customerGtip.service.js";
 
 export const NEW_REQUEST_LIMIT_MS = 15 * 60 * 1000;
 const TICK_MS = 30 * 1000;
@@ -112,7 +118,7 @@ export async function advanceExpiredNewRequests(now = new Date()): Promise<numbe
         .select({ declarationId: 1, extractionStatus: 1 })
         .lean(),
       MaterialRecordModel.find({ companyId, customerId: { $in: customerIds } })
-        .select({ companyId: 1, customerId: 1, materialNo: 1, gtipNo: 1, status: 1 })
+        .select({ companyId: 1, customerId: 1, materialNo: 1, gtipNo: 1, status: 1, transactionTypes: 1 })
         .lean<MaterialRow[]>()
     ]);
 
@@ -132,9 +138,17 @@ export async function advanceExpiredNewRequests(now = new Date()): Promise<numbe
       const settled = parseHasSettled(statuses);
       if (!expired && !settled) continue;
 
-      const customerId = file.operation?.customerId ?? "";
-      const customerRecords = records.filter((record) => String(record.customerId) === customerId);
-      const lines = ((file.normalizedData as { goodsLines?: GtipGoodsLine[] } | null | undefined)?.goodsLines ?? []);
+      await fillImportMaterialGtipOnDeclaration({ companyId, declarationId: file._id });
+      const refreshed = await DeclarationModel.findById(file._id)
+        .select({ companyId: 1, createdBy: 1, normalizedData: 1, operation: 1 });
+      if (!refreshed || refreshed.operation?.fileStatus !== "yeni-talep") continue;
+
+      const customerId = refreshed.operation?.customerId ?? "";
+      const customerRecords = filterMaterialRecordsForOperationType(
+        records.filter((record) => String(record.customerId) === customerId),
+        refreshed.operation?.operationType
+      );
+      const lines = ((refreshed.normalizedData as { goodsLines?: GtipGoodsLine[] } | null | undefined)?.goodsLines ?? []);
       const decision = decideNewRequestAdvance({
         missingDocuments: missingByFile.get(id) ?? [],
         extractionStatuses: statuses,
@@ -142,7 +156,7 @@ export async function advanceExpiredNewRequests(now = new Date()): Promise<numbe
         records: customerRecords,
         trigger: settled ? "parsed" : "timeout"
       });
-      if (await persistAdvance(file, companyId, decision, now)) moved += 1;
+      if (await persistAdvance(refreshed, companyId, decision, now)) moved += 1;
     }
   }
 
@@ -163,25 +177,35 @@ export async function advanceNewRequestAfterParse(input: {
   }).select({ companyId: 1, createdBy: 1, normalizedData: 1, operation: 1 });
   if (!file) return false;
 
+  // İthalat material→GTİP fill (boş hsCode) advance kararından önce.
+  await fillImportMaterialGtipOnDeclaration({ companyId, declarationId });
+  const refreshed = await DeclarationModel.findOne({
+    _id: declarationId,
+    companyId,
+    "operation.fileStatus": "yeni-talep",
+    "operation.isArchived": { $ne: true }
+  }).select({ companyId: 1, createdBy: 1, normalizedData: 1, operation: 1 });
+  if (!refreshed) return false;
+
   const [missingByFile, documents, records] = await Promise.all([
-    missingDocumentsByDeclaration(companyId, [file]),
+    missingDocumentsByDeclaration(companyId, [refreshed]),
     UploadedDocumentModel.find({ companyId, declarationId }).select({ extractionStatus: 1 }).lean(),
-    MaterialRecordModel.find({ companyId, customerId: file.operation?.customerId ?? "" })
-      .select({ companyId: 1, customerId: 1, materialNo: 1, gtipNo: 1, status: 1 })
+    MaterialRecordModel.find({ companyId, customerId: refreshed.operation?.customerId ?? "" })
+      .select({ companyId: 1, customerId: 1, materialNo: 1, gtipNo: 1, status: 1, transactionTypes: 1 })
       .lean<MaterialRow[]>()
   ]);
   const statuses = documents.map((document) => String(document.extractionStatus ?? ""));
   if (!parseHasSettled(statuses)) return false;
 
-  const lines = ((file.normalizedData as { goodsLines?: GtipGoodsLine[] } | null | undefined)?.goodsLines ?? []);
+  const lines = ((refreshed.normalizedData as { goodsLines?: GtipGoodsLine[] } | null | undefined)?.goodsLines ?? []);
   const decision = decideNewRequestAdvance({
-    missingDocuments: missingByFile.get(String(file._id)) ?? [],
+    missingDocuments: missingByFile.get(String(refreshed._id)) ?? [],
     extractionStatuses: statuses,
     lines,
-    records,
+    records: filterMaterialRecordsForOperationType(records, refreshed.operation?.operationType),
     trigger: "parsed"
   });
-  return persistAdvance(file, companyId, decision, new Date());
+  return persistAdvance(refreshed, companyId, decision, new Date());
 }
 
 let running = false;

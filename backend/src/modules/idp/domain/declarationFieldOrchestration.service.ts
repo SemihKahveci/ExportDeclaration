@@ -7,6 +7,7 @@ import { projectDeclarationFieldCandidates } from "./declarationFieldCandidatePr
 import { loadDeclarationDocumentSet } from "./declarationDocumentSet.service.js";
 import { resolveAndPersistDeclarationFields } from "./declarationFieldResolution.service.js";
 import { promotePersistedDeclarationFieldResolution } from "./declarationFieldPromotion.service.js";
+import { fillImportMaterialGtipOnDeclaration } from "../../material-records/importMaterialGtipResolver.js";
 
 function canonicalize(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonicalize);
@@ -530,6 +531,12 @@ export async function orchestrateDeclarationFieldResolution(params: {
     companyId: params.companyId,
     declarationId: params.declarationId,
     resolutionRunId: persisted.run._id
+  });
+
+  // İthalat: productCode → onaylı müşteri MaterialRecord GTİP (yalnız boş hsCode).
+  await fillImportMaterialGtipOnDeclaration({
+    companyId: params.companyId,
+    declarationId: params.declarationId,
   });
 
   return {

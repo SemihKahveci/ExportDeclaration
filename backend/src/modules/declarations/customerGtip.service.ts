@@ -26,7 +26,25 @@ export type GtipMaterialRow = {
   gtipNo?: string;
   status?: string;
   pendingUpdate?: { gtipNo?: string } | null;
+  transactionTypes?: string[] | null;
 };
+
+/** operationType yoksa tüm kayıtlar; varsa transactionTypes içinde eşleşenler (boş dizi = tüm tipler). */
+export function filterMaterialRecordsForOperationType<T extends GtipMaterialRow>(
+  records: T[],
+  operationType: string | null | undefined
+): T[] {
+  const op = String(operationType ?? "").trim().toLowerCase();
+  if (!op) return records;
+  const aliases = op === "import" ? ["ithalat", "import"]
+    : op === "export" ? ["ihracat", "export"]
+    : [op];
+  return records.filter((record) => {
+    const types = Array.isArray(record.transactionTypes) ? record.transactionTypes : [];
+    if (types.length === 0) return true;
+    return types.some((type) => aliases.includes(String(type).trim().toLowerCase()));
+  });
+}
 
 type GateDeclaration = mongoose.Document & {
   companyId: mongoose.Types.ObjectId;
@@ -152,9 +170,12 @@ export async function listDeclarationGtipFaults(
   const operation = declaration.operation;
   if (!operation) throw new HttpError(409, "Beyanname operasyon bilgisi bulunmuyor.");
   const customerId = operation.customerId ?? "";
-  const records = await MaterialRecordModel.find({ companyId: declaration.companyId, customerId })
-    .select({ materialNo: 1, gtipNo: 1, status: 1, pendingUpdate: 1 })
-    .lean<GtipMaterialRow[]>();
+  const records = filterMaterialRecordsForOperationType(
+    await MaterialRecordModel.find({ companyId: declaration.companyId, customerId })
+      .select({ materialNo: 1, gtipNo: 1, status: 1, pendingUpdate: 1, transactionTypes: 1 })
+      .lean<GtipMaterialRow[]>(),
+    operation.operationType
+  );
   const lines = (declaration.normalizedData as { goodsLines?: GtipGoodsLine[] } | undefined)?.goodsLines ?? [];
   return gtipFaultItems(lines, records);
 }
@@ -167,9 +188,12 @@ export async function applyUserGtipGate(
   const operation = declaration.operation;
   if (!operation) throw new HttpError(409, "Beyanname operasyon bilgisi bulunmuyor.");
   const customerId = operation.customerId ?? "";
-  const records = await MaterialRecordModel.find({ companyId: declaration.companyId, customerId })
-    .select({ materialNo: 1, gtipNo: 1, status: 1, pendingUpdate: 1 })
-    .lean<GtipMaterialRow[]>();
+  const records = filterMaterialRecordsForOperationType(
+    await MaterialRecordModel.find({ companyId: declaration.companyId, customerId })
+      .select({ materialNo: 1, gtipNo: 1, status: 1, pendingUpdate: 1, transactionTypes: 1 })
+      .lean<GtipMaterialRow[]>(),
+    operation.operationType
+  );
   const lines = (declaration.normalizedData as { goodsLines?: GtipGoodsLine[] } | undefined)?.goodsLines ?? [];
   if (!gtipMatchIsClean(lines, records)) {
     const faults = gtipFaultItems(lines, records);
