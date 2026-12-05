@@ -703,6 +703,8 @@ export async function fuseInvoiceVisionIntoWorkerCandidates(params: {
   visionModelIdentity?: string;
   /** Uploaded-file authority may rescue an UNKNOWN segment as an invoice. */
   forceInvoiceExecution?: boolean;
+  /** Lane selects Vision skill/knowledge (default ihracat). */
+  processingLane?: "ihracat" | "ithalat" | "other";
 }): Promise<CandidateExtractionEnvelope> {
   const plan = planInvoiceProductionExtraction({
     canonicalDocument: params.canonicalDocument,
@@ -769,7 +771,8 @@ export async function fuseInvoiceVisionIntoWorkerCandidates(params: {
         requestedFields: REQUESTED_FIELDS,
         nativeText: "",
         ocrText: "",
-        verifiedKnowledge: []
+        verifiedKnowledge: [],
+        processingLane: params.processingLane,
       },
       completedPages,
       // Foundation 8 specialists already own domain-targeted recovery. Running the

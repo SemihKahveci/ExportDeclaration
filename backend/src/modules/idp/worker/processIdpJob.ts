@@ -342,7 +342,7 @@ export async function processIdpJob(processingRunId: string, options: { allowCom
       );
 
       if (isIthalatProcessingLane(processingLane)) {
-        // M1: ihracat Vision knowledge/skill ithalat PDF’sine uygulanmaz (M3+ import knowledge).
+        // M3: import skill/knowledge hazır; M4 Vision extract ithalat lane’inde açılacak.
         log("idp.lane.ithalat.export_vision_fusion_skipped", { jobId: processingRunId });
       } else {
         candidateEnvelope = await stage(
@@ -355,6 +355,7 @@ export async function processIdpJob(processingRunId: string, options: { allowCom
             classifications: classifications!,
             candidateEnvelope,
             forceInvoiceExecution: true,
+            processingLane,
             visionCheckpoint: run.visionCandidateCheckpoint,
             persistVisionCheckpoint: async (checkpoint) => {
               run.visionCandidateCheckpoint = checkpoint;

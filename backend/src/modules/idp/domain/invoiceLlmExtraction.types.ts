@@ -37,6 +37,11 @@ export interface InvoiceLlmExtractionRequest {
   verifiedKnowledge?: Array<{ label: string; content: string }>;
   /** Optional bounded focus for a production retry/recovery pass. */
   focusInstruction?: string;
+  /**
+   * Processing lane selects Vision skill/knowledge (ihracat vs ithalat).
+   * Omitted → ihracat skill (backward compatible).
+   */
+  processingLane?: "ihracat" | "ithalat" | "other";
 }
 
 export interface InvoiceLlmExtractionArtifact {

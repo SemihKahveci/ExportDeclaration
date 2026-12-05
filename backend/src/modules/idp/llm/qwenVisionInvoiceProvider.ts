@@ -9,7 +9,7 @@ import {
   type InvoiceLlmExtractionResponse,
   type InvoiceLlmPageImage
 } from "../domain/invoiceLlmExtraction.types.js";
-import { INVOICE_EXTRACTION_SKILL_VERSION, INVOICE_EXTRACTION_SYSTEM_PROMPT } from "./invoiceExtractionSkill.js";
+import { resolveExtractionSkillByLane } from "./extractionSkillByLane.js";
 import type { FieldCandidateEnvelope } from "../domain/fieldCandidate.types.js";
 import { appendIdpRuntimeDiag } from "../diagnostics/idpRuntimeDiagFile.js";
 import { classifyGoodsLineTotalScale } from "../domain/goodsLineTotalScale.js";
@@ -1509,6 +1509,7 @@ export class QwenVisionInvoiceProvider implements InvoiceLlmExtractionProvider {
       if (image.bytes.length <= 0 || image.bytes.length > env.llmVisionMaxImageBytes) throw new Error(`Vision image byte budget geçersiz (page=${image.pageNumber}).`);
     }
 
+    const extractionSkill = resolveExtractionSkillByLane(request.processingLane);
     const slot = await acquireVisionSlot();
     const controller = new AbortController();
     const startedAt = Date.now();
@@ -1517,6 +1518,8 @@ export class QwenVisionInvoiceProvider implements InvoiceLlmExtractionProvider {
     console.info("idp.qwen_vision.started", {
       documentId: request.documentId,
       model: env.llmVisionModel,
+      processingLane: extractionSkill.lane,
+      skillVersion: extractionSkill.skillVersion,
       pageNumbers: pageImages.map((image) => image.pageNumber),
       queueWaitMs: slot.queueWaitMs,
       activeVisionInferences,
@@ -1557,7 +1560,7 @@ export class QwenVisionInvoiceProvider implements InvoiceLlmExtractionProvider {
             num_predict: env.llmVisionNumPredict
           },
           messages: [
-            { role: "system", content: INVOICE_EXTRACTION_SYSTEM_PROMPT },
+            { role: "system", content: extractionSkill.systemPrompt },
             {
               role: "user",
               content: userText,
@@ -1611,7 +1614,7 @@ export class QwenVisionInvoiceProvider implements InvoiceLlmExtractionProvider {
           version: "1",
           provider: this.name,
           model: env.llmVisionModel,
-          skillVersion: INVOICE_EXTRACTION_SKILL_VERSION,
+          skillVersion: extractionSkill.skillVersion,
           documentId: request.documentId,
           evidenceMode: request.evidenceMode,
           requestedFields: [...request.requestedFields],

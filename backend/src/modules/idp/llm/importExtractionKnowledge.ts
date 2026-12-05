@@ -1,0 +1,22 @@
+/**
+ * Verified, supplier-independent import-lane knowledge for Qwen Vision.
+ * Used only by the import extraction skill — never import ihracat knowledge here.
+ * Add rules only after deterministic contract/generalization tests pass.
+ * Never add supplier names, invoice-specific values, ground-truth answers or page-position shortcuts.
+ */
+export const IMPORT_EXTRACTION_KNOWLEDGE_VERSION = "import-knowledge-v1" as const;
+
+export const IMPORT_EXTRACTION_VERIFIED_KNOWLEDGE = `
+Verified general import-document knowledge:
+- Commercial invoice and A.TR / movement certificate are different document roles. Do not treat an A.TR page as a goods line table source, and do not treat a commercial invoice as a customs endorsement form.
+- On an A.TR / movement certificate, extract shipment-level facts that are explicitly supported (exporter, consignee, country of export, country of destination, remarks invoice reference, package marks/counts, gross weight, customs endorsement presence). Do not invent goods rows from A.TR description-of-goods prose unless a clear commercial line table is visible.
+- A remarks/opmerkingen/bemerkungen reference such as "Invoice <number>" is a cross-document invoice reference, not proof that the current page is a commercial invoice.
+- invoiceDate is the commercial invoice issue date only. Do not use A.TR endorsement dates, exporter declaration dates, order/delivery/shipment/due dates as invoiceDate unless the page is clearly a commercial invoice and the label identifies the invoice issue role.
+- Product / material / article / catalog / part / stock numbers are not HS/GTIP/tariff codes merely because they look numeric. Populate hsCode only when the document semantically identifies HS/HSN/GTIP/tariff/customs code (or language-equivalent). Keep material/article codes in productCode.
+- Country of origin / menşe / ursprung on a goods row is goods origin, not seller country, buyer country, destination, export country, or bank country.
+- Multilingual labels are role-equivalent when context is unambiguous (for example Invoice/Fatura/Rechnung; Country of origin/Menşe/Ursprung; Gross weight/Bruto-gewicht/Bruttogewicht; Consignee/Geadresseerde/Empfänger). Prefer semantic role over language.
+- Page order is provenance, not authority. An invoice-level scalar may appear on any page of a multi-page commercial invoice.
+- Ambiguous or unsupported values stay null; do not repair them from supplier identity, expected answers, or memory of other documents.
+- grossKg / netKg require explicit gross/brut vs net weight roles. Do not derive weights from goods quantity arithmetic.
+- Destination / arrival / export / seller / buyer countries are independent roles and must not be copied into each other.
+`.trim();
