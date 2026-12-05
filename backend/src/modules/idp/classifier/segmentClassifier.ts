@@ -18,6 +18,14 @@ const RULES: Rule[] = [
   { type: ClassifiedDocumentType.CERTIFICATE_OF_ORIGIN, weight: 8, evidence: "title:certificat-d-origine", pattern: /\bcertificat\s+d['’]?origine\b/i },
   { type: ClassifiedDocumentType.ATR, weight: 10, evidence: "title:atr-number", pattern: /\ba\.?\s*t\.?\s*r\.?\s*(?:nr|no|number)\b/i },
   { type: ClassifiedDocumentType.ATR, weight: 9, evidence: "title:atr-movement-certificate", pattern: /\ba\.?\s*t\.?\s*r\.?\s+(?:movement\s+)?certificate\b/i },
+  // Multilingual A.TR movement certificates (generic titles — no supplier-specific text).
+  { type: ClassifiedDocumentType.ATR, weight: 12, evidence: "title:atr-goederenverkeer-nl", pattern: /\bcertificaat\s+inzake\s+goederenverkeer\b/i },
+  { type: ClassifiedDocumentType.ATR, weight: 11, evidence: "title:atr-goederenverkeer-short", pattern: /\bgoederenverkeer\s+a\.?\s*t\.?\s*r\.?\b/i },
+  { type: ClassifiedDocumentType.ATR, weight: 12, evidence: "title:atr-warenverkehr-de", pattern: /\bwarenverkehrsbescheinigung\b/i },
+  { type: ClassifiedDocumentType.ATR, weight: 11, evidence: "title:atr-circulation-fr", pattern: /\bcertificat\s+(?:de\s+)?circulation\b/i },
+  { type: ClassifiedDocumentType.ATR, weight: 10, evidence: "title:atr-movement-certificate-generic", pattern: /\bmovement\s+certificate\b[\s\S]{0,80}\ba\.?\s*t\.?\s*r\.?\b/i },
+  { type: ClassifiedDocumentType.ATR, weight: 10, evidence: "title:atr-certificate-generic", pattern: /\ba\.?\s*t\.?\s*r\.?\b[\s\S]{0,80}\bmovement\s+certificate\b/i },
+  { type: ClassifiedDocumentType.ATR, weight: 8, evidence: "marker:atr-dotted", pattern: /\ba\.\s*tr\.?\b/i },
   { type: ClassifiedDocumentType.EUR1, weight: 10, evidence: "title:eur1-certificate", pattern: /\beur[.\s-]*1\s+(?:movement\s+)?certificate\b/i },
   { type: ClassifiedDocumentType.EUR1, weight: 9, evidence: "title:movement-certificate-eur1", pattern: /\bmovement\s+certificate\s+eur[.\s-]*1\b/i },
   // Packing titles first: "PACKING COVER LIST" is NOT matched by plain "packing list".
@@ -31,20 +39,28 @@ const RULES: Rule[] = [
   { type: ClassifiedDocumentType.BILL_OF_LADING, weight: 10, evidence: "title:bill-of-lading", pattern: /\bbill\s+of\s+lading\b/i },
   { type: ClassifiedDocumentType.CMR, weight: 10, evidence: "title:cmr-consignment-note", pattern: /\bcmr\s+(?:international\s+)?consignment\s+note\b/i },
   { type: ClassifiedDocumentType.INVOICE, weight: 10, evidence: "title:commercial-invoice", pattern: /\bcommercial\s+invoice\b/i },
+  // Bare "invoice" alone is too weak (packing/ATR reprint it) — require nr/date/commercial/unit price.
   { type: ClassifiedDocumentType.INVOICE, weight: 9, evidence: "field:invoice-number", pattern: /\binvoice\s*(?:nr|no|number|#)\b/i },
   { type: ClassifiedDocumentType.INVOICE, weight: 9, evidence: "field:fatura-number", pattern: /\bfatura\s*(?:no|numarası|numarasi)\b/i },
-  { type: ClassifiedDocumentType.INVOICE, weight: 7, evidence: "field:invoice-date", pattern: /\binvoice\s+date\b/i }
+  { type: ClassifiedDocumentType.INVOICE, weight: 8, evidence: "field:rechnung-number", pattern: /\brechnung\s*(?:nr|no|nummer)\b/i },
+  { type: ClassifiedDocumentType.INVOICE, weight: 7, evidence: "field:invoice-date", pattern: /\binvoice\s+date\b/i },
+  { type: ClassifiedDocumentType.INVOICE, weight: 6, evidence: "columns:unit-price", pattern: /\bunit\s+price\b/i }
 ];
 
-/** Packing lists often reprint invoice no/date as reference — not document-type proof. */
+/** Packing lists / A.TR often reprint invoice no/date as reference — not document-type proof. */
 const WEAK_INVOICE_FIELD_EVIDENCE = new Set([
   "field:invoice-number",
   "field:fatura-number",
-  "field:invoice-date"
+  "field:invoice-date",
+  "field:rechnung-number"
 ]);
 
 function hasPackingTitleEvidence(items: string[]): boolean {
   return items.some((item) => item.startsWith("title:packing") || item.startsWith("title:pack-") || item.startsWith("title:ceki") || item.startsWith("title:paketleme"));
+}
+
+function hasAtrTitleEvidence(items: string[]): boolean {
+  return items.some((item) => item.startsWith("title:atr") || item === "marker:atr-dotted");
 }
 
 const ANCHOR_TYPE: Record<string, ClassifiedDocumentTypeValue> = {
@@ -85,6 +101,34 @@ function segmentText(document: CanonicalDocument, segment: DocumentSegment): str
   );
 }
 
+function suppressWeakInvoiceFields(
+  scores: Map<ClassifiedDocumentTypeValue, number>,
+  evidence: Map<ClassifiedDocumentTypeValue, string[]>,
+  dominantType: ClassifiedDocumentTypeValue,
+  hasDominantTitle: (items: string[]) => boolean
+): void {
+  const dominantEvidence = evidence.get(dominantType) ?? [];
+  if (!hasDominantTitle(dominantEvidence)) return;
+  const invoiceHits = evidence.get(ClassifiedDocumentType.INVOICE) ?? [];
+  const removed = invoiceHits.filter((item) => WEAK_INVOICE_FIELD_EVIDENCE.has(item));
+  if (removed.length === 0) return;
+
+  let invoiceScore = scores.get(ClassifiedDocumentType.INVOICE) ?? 0;
+  for (const rule of RULES) {
+    if (removed.includes(rule.evidence)) invoiceScore -= rule.weight;
+  }
+  const kept = invoiceHits.filter((item) => !WEAK_INVOICE_FIELD_EVIDENCE.has(item));
+  if (invoiceScore > 0 && kept.length > 0) {
+    scores.set(ClassifiedDocumentType.INVOICE, invoiceScore);
+    evidence.set(ClassifiedDocumentType.INVOICE, kept);
+  } else {
+    scores.delete(ClassifiedDocumentType.INVOICE);
+    evidence.delete(ClassifiedDocumentType.INVOICE);
+  }
+  dominantEvidence.push(`suppressed-weak-invoice-fields:${removed.join(",")}`);
+  evidence.set(dominantType, dominantEvidence);
+}
+
 export function classifyDocumentSegment(
   document: CanonicalDocument,
   segment: DocumentSegment
@@ -109,29 +153,20 @@ export function classifyDocumentSegment(
     if (rule.pattern.test(text)) add(rule.type, rule.weight, rule.evidence);
   }
 
-  // Packing lists often reprint invoice no/date as reference. When a packing
-  // title is present, those weak invoice field hits must not outrank packing.
-  const packingEvidence = evidence.get(ClassifiedDocumentType.PACKING_LIST) ?? [];
-  if (hasPackingTitleEvidence(packingEvidence)) {
-    const invoiceHits = evidence.get(ClassifiedDocumentType.INVOICE) ?? [];
-    const removed = invoiceHits.filter((item) => WEAK_INVOICE_FIELD_EVIDENCE.has(item));
-    if (removed.length > 0) {
-      let invoiceScore = scores.get(ClassifiedDocumentType.INVOICE) ?? 0;
-      for (const rule of RULES) {
-        if (removed.includes(rule.evidence)) invoiceScore -= rule.weight;
-      }
-      const kept = invoiceHits.filter((item) => !WEAK_INVOICE_FIELD_EVIDENCE.has(item));
-      if (invoiceScore > 0 && kept.length > 0) {
-        scores.set(ClassifiedDocumentType.INVOICE, invoiceScore);
-        evidence.set(ClassifiedDocumentType.INVOICE, kept);
-      } else {
-        scores.delete(ClassifiedDocumentType.INVOICE);
-        evidence.delete(ClassifiedDocumentType.INVOICE);
-      }
-      packingEvidence.push(`suppressed-weak-invoice-fields:${removed.join(",")}`);
-      evidence.set(ClassifiedDocumentType.PACKING_LIST, packingEvidence);
-    }
-  }
+  // Packing lists / A.TR often reprint invoice no as reference. When a packing
+  // or ATR title is present, weak invoice field hits must not outrank them.
+  suppressWeakInvoiceFields(
+    scores,
+    evidence,
+    ClassifiedDocumentType.PACKING_LIST,
+    hasPackingTitleEvidence
+  );
+  suppressWeakInvoiceFields(
+    scores,
+    evidence,
+    ClassifiedDocumentType.ATR,
+    hasAtrTitleEvidence
+  );
 
   const ranked = [...scores.entries()].sort((a, b) => b[1] - a[1]);
   const [best, second] = ranked;

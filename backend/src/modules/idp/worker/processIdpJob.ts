@@ -40,6 +40,7 @@ import {
   resolveDeclarationProcessingLane,
   type DeclarationProcessingLaneValue,
 } from "../domain/declarationProcessingLane.js";
+import { summarizeImportLaneRoles } from "../domain/importLaneDocumentRole.js";
 
 function log(event: string, fields: Record<string, unknown> = {}) {
   console.log(JSON.stringify({ event, ...fields }));
@@ -259,6 +260,13 @@ export async function processIdpJob(processingRunId: string, options: { allowCom
       operationType: (declarationMeta as { operation?: { operationType?: string } } | null)?.operation?.operationType ?? null,
       fileType: file.type,
     });
+
+    if (isIthalatProcessingLane(processingLane) && classifications?.length) {
+      log("idp.lane.ithalat.document_roles", {
+        jobId: processingRunId,
+        roles: summarizeImportLaneRoles(classifications),
+      });
+    }
 
     let extractedData: Record<string, unknown>;
 
