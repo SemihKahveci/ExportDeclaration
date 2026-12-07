@@ -40,9 +40,12 @@ const TABS = [
   { key: 'mail',       label: 'Müşteri Mailleri'               },
   { key: 'rule',       label: 'Evrak Kuralları'                },
   { key: 'notify',     label: 'Bildirim Kuralları'             },
-  { key: 'declfields', label: 'Beyanname Alan Kuralları'       },
+  /** Gizli: kod/API duruyor; UI’da gösterilmiyor. */
+  { key: 'declfields', label: 'Beyanname Alan Kuralları', hidden: true },
   { key: 'ithalatfields', label: 'İthalat Beyanname Kuralları' },
 ];
+
+const VISIBLE_TABS = TABS.filter((tab) => !('hidden' in tab && tab.hidden));
 
 function errorMessage(err: unknown, fallback: string): string {
   if (err instanceof ApiError) return err.message;
@@ -112,7 +115,7 @@ export default function MusterilerPage() {
           ? requestedCustomerId
           : '';
         setSelectedId((prev) => requested || prev || list[0]?.id || '');
-        if (TABS.some((tab) => tab.key === requestedTab)) setActiveTab(requestedTab);
+        if (VISIBLE_TABS.some((tab) => tab.key === requestedTab)) setActiveTab(requestedTab);
         if (!list.length) setLoading(false);
       })
       .catch((err) => {
@@ -136,7 +139,7 @@ export default function MusterilerPage() {
     }
     setLoading(true);
     setSelectedAddrIdx(0);
-    setActiveTab((prev) => (requestedTab && TABS.some((t) => t.key === requestedTab) ? prev : 'addr'));
+    setActiveTab((prev) => (requestedTab && VISIBLE_TABS.some((t) => t.key === requestedTab) ? prev : 'addr'));
     Promise.all([
       customersService.getAddresses(selectedId),
       customersService.getDomains(selectedId),
@@ -424,7 +427,7 @@ export default function MusterilerPage() {
               />
             )}
 
-            <Tabs tabs={TABS} active={activeTab} onChange={setActiveTab} className="mb-5" />
+            <Tabs tabs={VISIBLE_TABS} active={activeTab} onChange={setActiveTab} className="mb-5" />
 
             {loading ? (
               <div className="flex items-center justify-center py-20 gap-3 text-muted">
