@@ -28,6 +28,7 @@ export interface Party {
 export interface GoodsLine {
   lineNo: number;
   hsCode?: string;
+  itemNo?: string;
   productCode?: string;
   description?: string;
   quantity?: number;
@@ -119,6 +120,7 @@ export function mergeNormalizedFromApi(raw: unknown): NormalizedDeclaration {
     ? n.goodsLines.map((row, idx) => ({
         lineNo: typeof row.lineNo === "number" ? row.lineNo : idx + 1,
         hsCode: row.hsCode,
+        itemNo: row.itemNo,
         productCode: row.productCode,
         description: row.description,
         quantity: row.quantity,

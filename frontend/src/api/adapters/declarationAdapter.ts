@@ -293,6 +293,7 @@ export function toLineItems(norm: NormalizedDeclaration): BeyannameLineItem[] {
     return {
       lineNo: line.lineNo,
       gtip: line.hsCode ?? "—",
+      esyaNo: line.itemNo,
       malzemeNo: line.productCode,
       faturaNo: line.invoiceNo,
       description: line.description ?? "—",

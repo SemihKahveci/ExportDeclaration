@@ -21,6 +21,7 @@ export const ITHALAT_FIELD_GROUPS: { label: string; fields: string[] }[] = [
   {
     label: 'Kalem bilgileri',
     fields: [
+      'Eşya numarası',
       'Malzeme numarası',
       'Tanım',
       'Miktar',

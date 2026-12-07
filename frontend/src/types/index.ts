@@ -532,6 +532,8 @@ export interface BeyannameLineItem {
   brutKg: string;
   netKg: string;
   kiymet: string;
+  /** Fatura Item / Pos / Eşya no (ithalat) */
+  esyaNo?: string;
   malzemeNo?: string;
   faturaNo?: string;
   ticariTanim?: string;

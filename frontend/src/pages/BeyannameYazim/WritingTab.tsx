@@ -123,6 +123,8 @@ async function persistLineItems(declarationId: string, items: BeyannameLineItem[
     const manufacturerType = optionalText(item.imalatciTipi);
     const manufacturerNo = parseTrNumber(item.imalatci);
     if (hsCode) line.hsCode = hsCode;
+    const itemNo = optionalText(item.esyaNo);
+    if (itemNo) line.itemNo = itemNo;
     if (productCode) line.productCode = productCode;
     if (invoiceNo) line.invoiceNo = invoiceNo;
     if (description) line.description = description;

@@ -141,6 +141,7 @@ export async function saveWritingDraft(
     const line = {
       lineNo: Number.isFinite(Number(item.lineNo)) && Number(item.lineNo) > 0 ? Number(item.lineNo) : index + 1,
       hsCode: editableText(item.gtip) || undefined,
+      itemNo: editableText(item.esyaNo) || undefined,
       productCode: editableText(item.malzemeNo) || undefined,
       invoiceNo: editableText(item.faturaNo) || undefined,
       description: editableText(item.ticariTanim) || editableText(item.description) || undefined,
