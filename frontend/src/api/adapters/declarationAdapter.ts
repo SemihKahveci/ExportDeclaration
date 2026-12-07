@@ -222,10 +222,12 @@ export function toWritingFieldValues(norm: NormalizedDeclaration, op?: BackendDe
     "İşlem Niteliği": op?.operationType ?? "",
     "Beyan Türü": text(evrim.beyanTuru),
 
-    "Gönderici / İhracatçı Ünvanı": seller?.name ?? "",
+    // İthalat: yeni talepte seçilen operation.gonderici* / customerName, parse parties boşsa Başlık 1'e düşsün.
+    "Gönderici / İhracatçı Ünvanı": seller?.name || op?.gondericiAdi || "",
     "Gönderici / İhracatçı Adresi": seller?.address ?? "",
     "Gönderici VKN": seller?.taxNo ?? "",
-    "Alıcı / İthalatçı Ünvanı": buyer?.name ?? "",
+    "Gönderici Evrim No": op?.gondericiNo != null && Number(op.gondericiNo) > 0 ? String(op.gondericiNo) : "",
+    "Alıcı / İthalatçı Ünvanı": buyer?.name || op?.customerName || "",
     "Alıcı / İthalatçı Adresi": buyer?.address ?? "",
 
     "Gönderici Ülke": seller?.country ?? "",
