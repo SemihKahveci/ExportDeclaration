@@ -1,7 +1,9 @@
 import type { BeyannameLineItem, BeyannameRecord } from '../../types';
+import './exportYazim.css';
 
 function fv(fields: Record<string, string>, key: string): string {
-  return String(fields[key] ?? '').trim();
+  const value = String(fields[key] ?? '').trim();
+  return value === '—' || value === '-' ? '' : value;
 }
 
 interface ImportWritingPanelProps {
@@ -14,35 +16,39 @@ interface ImportWritingPanelProps {
   onLineBlur: () => void;
 }
 
-function Field({
+function FieldInput({
+  id,
   label,
   value,
   onChange,
   locked,
-  wide,
+  mono,
+  hint,
 }: {
+  id: string;
   label: string;
   value: string;
   onChange: (v: string) => void;
   locked?: boolean;
-  wide?: boolean;
+  mono?: boolean;
+  hint?: string;
 }) {
   return (
-    <label className={`flex flex-col gap-1 min-w-0 ${wide ? 'sm:col-span-2' : ''}`}>
-      <span className="text-[11px] font-bold uppercase tracking-wide text-muted">{label}</span>
+    <div style={{ marginBottom: 10.5 }}>
+      <label className="ey-lbl" htmlFor={id}>{label}</label>
       <input
-        type="text"
-        value={value}
+        id={id}
         disabled={locked}
+        className={`ey-inp${mono ? ' ey-mono' : ''}`}
+        value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="h-[32px] w-full rounded-md border border-line-strong bg-surface px-2.5 text-[12.5px] text-text-strong focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent/30 disabled:opacity-60"
       />
-    </label>
+      {hint ? <p className="ey-yard">{hint}</p> : null}
+    </div>
   );
 }
 
 export default function ImportWritingPanel({
-  record,
   fieldValues,
   lineItems,
   locked = false,
@@ -51,150 +57,173 @@ export default function ImportWritingPanel({
   onLineBlur,
 }: ImportWritingPanelProps) {
   return (
-    <div className="flex flex-col gap-4 min-w-0">
-      <div className="rounded-xl border border-line bg-surface-2 px-4 py-3">
-        <div className="text-[13px] font-bold text-text-strong">İthalat yazım</div>
-        <div className="text-[12px] text-muted mt-0.5">
-          {record.ref} · {record.customer} · fatura + A.TR alanları · malzeme kodu → GTİP
-        </div>
+    <div className="ey-body">
+      <div className="ey-esit">
+        <section className="ey-card" aria-labelledby="iy-b1">
+          <div className="ey-card-h">
+            <div>
+              <h3 id="iy-b1"><span className="ey-adim tamam">1</span>Başlık bilgileri</h3>
+              <p className="ey-sub">İsteğe bağlı · girilmek zorunda değil</p>
+            </div>
+          </div>
+          <div className="ey-card-b" style={{ display: 'flex', flexDirection: 'column', gap: 12.25 }}>
+            <FieldInput
+              id="iy-doviz"
+              label="Fatura döviz birimi"
+              value={fv(fieldValues, 'Döviz Cinsi')}
+              onChange={(v) => onFieldChange('Döviz Cinsi', v.toUpperCase())}
+              locked={locked}
+              mono
+              hint="Parse edilen faturadan gelir; isterseniz elle değiştirin."
+            />
+            <FieldInput
+              id="iy-gon"
+              label="Gönderici (satıcı / ihracatçı)"
+              value={fv(fieldValues, 'Gönderici / İhracatçı Ünvanı')}
+              onChange={(v) => onFieldChange('Gönderici / İhracatçı Ünvanı', v)}
+              locked={locked}
+              hint="Faturadaki satıcı unvanı."
+            />
+            <FieldInput
+              id="iy-ali"
+              label="Alıcı (ithalatçı)"
+              value={fv(fieldValues, 'Alıcı / İthalatçı Ünvanı')}
+              onChange={(v) => onFieldChange('Alıcı / İthalatçı Ünvanı', v)}
+              locked={locked}
+              hint="Faturadaki / A.TR’deki alıcı unvanı."
+            />
+          </div>
+        </section>
+
+        <section className="ey-card" aria-labelledby="iy-b2">
+          <div className="ey-card-h">
+            <div>
+              <h3 id="iy-b2"><span className="ey-adim tamam">2</span>Fatura bilgileri</h3>
+              <p className="ey-sub">Faturada ne yazıyorsa o gelir · alanlar elle değiştirilebilir</p>
+            </div>
+          </div>
+          <div className="ey-card-b">
+            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: '0 21px' }}>
+              <div>
+                <FieldInput id="iy-fno" label="Fatura no" value={fv(fieldValues, 'Fatura No')} onChange={(v) => onFieldChange('Fatura No', v)} locked={locked} mono />
+                <FieldInput id="iy-ftar" label="Fatura tarihi" value={fv(fieldValues, 'Fatura Tarihi')} onChange={(v) => onFieldChange('Fatura Tarihi', v)} locked={locked} />
+                <FieldInput id="iy-ftop" label="Fatura toplamı" value={fv(fieldValues, 'Toplam Fatura Bedeli')} onChange={(v) => onFieldChange('Toplam Fatura Bedeli', v)} locked={locked} mono />
+                <FieldInput id="iy-teslim" label="Teslim şekli" value={fv(fieldValues, 'Teslim Şekli')} onChange={(v) => onFieldChange('Teslim Şekli', v)} locked={locked} mono />
+                <FieldInput id="iy-odeme" label="Ödeme şekli" value={fv(fieldValues, 'Ödeme Şekli')} onChange={(v) => onFieldChange('Ödeme Şekli', v)} locked={locked} />
+              </div>
+              <div>
+                <FieldInput id="iy-navlun" label="Navlun" value={fv(fieldValues, 'Navlun')} onChange={(v) => onFieldChange('Navlun', v)} locked={locked} mono />
+                <FieldInput id="iy-sigorta" label="Sigorta" value={fv(fieldValues, 'Sigorta')} onChange={(v) => onFieldChange('Sigorta', v)} locked={locked} mono />
+                <FieldInput id="iy-brut" label="Brüt kilo" value={fv(fieldValues, 'Brüt Kilo')} onChange={(v) => onFieldChange('Brüt Kilo', v)} locked={locked} mono />
+                <FieldInput id="iy-net" label="Net kilo" value={fv(fieldValues, 'Net Kilo')} onChange={(v) => onFieldChange('Net Kilo', v)} locked={locked} mono />
+                <FieldInput id="iy-tasima" label="Taşıma şekli" value={fv(fieldValues, 'Taşıma Şekli')} onChange={(v) => onFieldChange('Taşıma Şekli', v)} locked={locked} />
+              </div>
+            </div>
+          </div>
+        </section>
       </div>
 
-      <section className="rounded-xl border border-line bg-surface p-4">
-        <h3 className="text-[13px] font-bold text-text-strong mb-3">Taraflar</h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Field
-            label="Satıcı / İhracatçı"
-            value={fv(fieldValues, 'Gönderici / İhracatçı Ünvanı')}
-            onChange={(v) => onFieldChange('Gönderici / İhracatçı Ünvanı', v)}
-            locked={locked}
-            wide
+      <section className="ey-card" aria-labelledby="iy-b3">
+        <div className="ey-card-h">
+          <div>
+            <h3 id="iy-b3"><span className="ey-adim tamam">3</span>Fatura açıklaması</h3>
+            <p className="ey-sub">XML/fatura notu olduğu gibi</p>
+          </div>
+        </div>
+        <div className="ey-card-b">
+          <textarea
+            disabled={locked}
+            className="ey-mono"
+            placeholder="Parse notu / kap-kilo özeti burada görünür…"
+            style={{
+              width: '100%',
+              minHeight: 88,
+              fontSize: 12.5,
+              fontWeight: 500,
+              color: 'var(--text-strong)',
+              background: 'var(--surface-2)',
+              border: '1px solid var(--line)',
+              borderRadius: 10,
+              padding: '10.5px 12.25px',
+              lineHeight: 1.6,
+              resize: 'vertical',
+            }}
+            value={fv(fieldValues, 'Açıklama / Not Alanı')}
+            onChange={(e) => onFieldChange('Açıklama / Not Alanı', e.target.value)}
           />
-          <Field
-            label="Alıcı / İthalatçı"
-            value={fv(fieldValues, 'Alıcı / İthalatçı Ünvanı')}
-            onChange={(v) => onFieldChange('Alıcı / İthalatçı Ünvanı', v)}
-            locked={locked}
-            wide
-          />
         </div>
       </section>
 
-      <section className="rounded-xl border border-line bg-surface p-4">
-        <h3 className="text-[13px] font-bold text-text-strong mb-3">Fatura / Ticaret</h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          <Field label="Fatura No" value={fv(fieldValues, 'Fatura No')} onChange={(v) => onFieldChange('Fatura No', v)} locked={locked} />
-          <Field label="Fatura Tarihi" value={fv(fieldValues, 'Fatura Tarihi')} onChange={(v) => onFieldChange('Fatura Tarihi', v)} locked={locked} />
-          <Field label="Döviz" value={fv(fieldValues, 'Döviz Cinsi')} onChange={(v) => onFieldChange('Döviz Cinsi', v)} locked={locked} />
-          <Field label="Fatura Toplamı" value={fv(fieldValues, 'Toplam Fatura Bedeli')} onChange={(v) => onFieldChange('Toplam Fatura Bedeli', v)} locked={locked} />
-          <Field label="Teslim Şekli" value={fv(fieldValues, 'Teslim Şekli')} onChange={(v) => onFieldChange('Teslim Şekli', v)} locked={locked} />
-          <Field label="Ödeme Şekli" value={fv(fieldValues, 'Ödeme Şekli')} onChange={(v) => onFieldChange('Ödeme Şekli', v)} locked={locked} />
-          <Field label="Navlun" value={fv(fieldValues, 'Navlun')} onChange={(v) => onFieldChange('Navlun', v)} locked={locked} />
-          <Field label="Sigorta" value={fv(fieldValues, 'Sigorta')} onChange={(v) => onFieldChange('Sigorta', v)} locked={locked} />
-          <Field label="Brüt KG" value={fv(fieldValues, 'Brüt Kilo')} onChange={(v) => onFieldChange('Brüt Kilo', v)} locked={locked} />
-          <Field label="Net KG" value={fv(fieldValues, 'Net Kilo')} onChange={(v) => onFieldChange('Net Kilo', v)} locked={locked} />
+      <section className="ey-card" aria-labelledby="iy-b4">
+        <div className="ey-card-h">
+          <div>
+            <h3 id="iy-b4"><span className="ey-adim tamam">4</span>Belgeler</h3>
+            <p className="ey-sub">A.TR / menşe / önceki belge · ithalat</p>
+          </div>
+        </div>
+        <div className="ey-card-b">
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: '0 21px' }}>
+            <div>
+              <FieldInput id="iy-atr" label="A.TR / dolaşım belgesi" value={fv(fieldValues, 'Dolaşım Belgesi No')} onChange={(v) => onFieldChange('Dolaşım Belgesi No', v)} locked={locked} mono />
+              <FieldInput id="iy-mense-belge" label="Menşe belgesi" value={fv(fieldValues, 'Menşe Belgesi No')} onChange={(v) => onFieldChange('Menşe Belgesi No', v)} locked={locked} mono />
+            </div>
+            <div>
+              <FieldInput id="iy-onceki" label="Önceki belge" value={fv(fieldValues, 'Önceki Belge No')} onChange={(v) => onFieldChange('Önceki Belge No', v)} locked={locked} mono />
+              <FieldInput id="iy-tasima-belge" label="Taşıma belgesi" value={fv(fieldValues, 'Taşıma Senedi No')} onChange={(v) => onFieldChange('Taşıma Senedi No', v)} locked={locked} mono />
+            </div>
+          </div>
         </div>
       </section>
 
-      <section className="rounded-xl border border-line bg-surface p-4">
-        <h3 className="text-[13px] font-bold text-text-strong mb-3">Belgeler</h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          <Field label="A.TR / Dolaşım Belgesi" value={fv(fieldValues, 'Dolaşım Belgesi No')} onChange={(v) => onFieldChange('Dolaşım Belgesi No', v)} locked={locked} />
-          <Field label="Menşe Belgesi" value={fv(fieldValues, 'Menşe Belgesi No')} onChange={(v) => onFieldChange('Menşe Belgesi No', v)} locked={locked} />
-          <Field label="Önceki Belge" value={fv(fieldValues, 'Önceki Belge No')} onChange={(v) => onFieldChange('Önceki Belge No', v)} locked={locked} />
-          <Field label="Taşıma Belgesi" value={fv(fieldValues, 'Taşıma Senedi No')} onChange={(v) => onFieldChange('Taşıma Senedi No', v)} locked={locked} />
+      <section className="ey-card" aria-labelledby="iy-b5">
+        <div className="ey-card-h">
+          <div>
+            <h3 id="iy-b5"><span className="ey-adim tamam">5</span>Kalemler</h3>
+            <p className="ey-sub">{lineItems.length} satır · Item / Malzeme (GTİP faturada yok)</p>
+          </div>
         </div>
-      </section>
-
-      <section className="rounded-xl border border-line bg-surface p-4 overflow-x-auto">
-        <h3 className="text-[13px] font-bold text-text-strong mb-3">Kalemler ({lineItems.length})</h3>
-        <table className="w-full min-w-[920px] border-collapse text-[12.5px]">
-          <thead>
-            <tr className="text-left text-muted border-b border-line">
-              {['#', 'Malzeme / Article', 'GTİP (müşteri)', 'Tanım', 'Miktar', 'Birim', 'Birim Fiyat', 'Toplam', 'Menşe'].map((h) => (
-                <th key={h} className="py-2 pr-2 font-bold">{h}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {lineItems.map((item, index) => (
-              <tr key={`${item.lineNo}-${index}`} className="border-b border-line/70 align-top">
-                <td className="py-2 pr-2 text-muted">{item.lineNo || index + 1}</td>
-                <td className="py-2 pr-2">
-                  <input
-                    className="w-full h-[28px] rounded border border-line-strong px-2"
-                    disabled={locked}
-                    value={item.malzemeNo ?? ''}
-                    onChange={(e) => onLineChange(index, { malzemeNo: e.target.value })}
-                    onBlur={onLineBlur}
-                  />
-                </td>
-                <td className="py-2 pr-2">
-                  <input
-                    className="w-full h-[28px] rounded border border-line-strong px-2 font-mono"
-                    disabled={locked}
-                    value={item.gtip === '—' ? '' : (item.gtip ?? '')}
-                    onChange={(e) => onLineChange(index, { gtip: e.target.value })}
-                    onBlur={onLineBlur}
-                  />
-                </td>
-                <td className="py-2 pr-2 min-w-[220px]">
-                  <input
-                    className="w-full h-[28px] rounded border border-line-strong px-2"
-                    disabled={locked}
-                    value={item.ticariTanim ?? item.description ?? ''}
-                    onChange={(e) => onLineChange(index, { ticariTanim: e.target.value, description: e.target.value })}
-                    onBlur={onLineBlur}
-                  />
-                </td>
-                <td className="py-2 pr-2">
-                  <input
-                    className="w-full h-[28px] rounded border border-line-strong px-2"
-                    disabled={locked}
-                    value={item.quantity === '—' ? '' : (item.quantity ?? '')}
-                    onChange={(e) => onLineChange(index, { quantity: e.target.value })}
-                    onBlur={onLineBlur}
-                  />
-                </td>
-                <td className="py-2 pr-2">
-                  <input
-                    className="w-full h-[28px] rounded border border-line-strong px-2"
-                    disabled={locked}
-                    value={item.miktarBirimi ?? ''}
-                    onChange={(e) => onLineChange(index, { miktarBirimi: e.target.value })}
-                    onBlur={onLineBlur}
-                  />
-                </td>
-                <td className="py-2 pr-2">
-                  <input
-                    className="w-full h-[28px] rounded border border-line-strong px-2"
-                    disabled={locked}
-                    value={item.birimFiyat === '—' ? '' : (item.birimFiyat ?? '')}
-                    onChange={(e) => onLineChange(index, { birimFiyat: e.target.value })}
-                    onBlur={onLineBlur}
-                  />
-                </td>
-                <td className="py-2 pr-2">
-                  <input
-                    className="w-full h-[28px] rounded border border-line-strong px-2"
-                    disabled={locked}
-                    value={item.kiymet === '—' ? '' : (item.kiymet ?? '')}
-                    onChange={(e) => onLineChange(index, { kiymet: e.target.value })}
-                    onBlur={onLineBlur}
-                  />
-                </td>
-                <td className="py-2 pr-2">
-                  <input
-                    className="w-full h-[28px] rounded border border-line-strong px-2"
-                    disabled={locked}
-                    value={item.mense === '—' ? '' : (item.mense ?? '')}
-                    onChange={(e) => onLineChange(index, { mense: e.target.value })}
-                    onBlur={onLineBlur}
-                  />
-                </td>
+        <div className="ey-card-b" style={{ overflowX: 'auto' }}>
+          <table className="w-full min-w-[920px] border-collapse text-[12.5px]">
+            <thead>
+              <tr className="text-left text-muted border-b border-line">
+                {['#', 'Eşya (Item)', 'Malzeme', 'Tanım', 'Miktar', 'Birim', 'Birim Fiyat', 'Toplam', 'Menşe'].map((h) => (
+                  <th key={h} className="py-2 pr-2 font-bold">{h}</th>
+                ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {lineItems.map((item, index) => (
+                <tr key={`${item.lineNo}-${index}`} className="border-b border-line/70 align-top">
+                  <td className="py-2 pr-2 text-muted">{item.lineNo || index + 1}</td>
+                  <td className="py-2 pr-2">
+                    <input className="ey-inp ey-mono" style={{ height: 28, padding: '0 8px' }} disabled={locked} value={item.esyaNo ?? ''} onChange={(e) => onLineChange(index, { esyaNo: e.target.value })} onBlur={onLineBlur} />
+                  </td>
+                  <td className="py-2 pr-2">
+                    <input className="ey-inp ey-mono" style={{ height: 28, padding: '0 8px' }} disabled={locked} value={item.malzemeNo ?? ''} onChange={(e) => onLineChange(index, { malzemeNo: e.target.value })} onBlur={onLineBlur} />
+                  </td>
+                  <td className="py-2 pr-2 min-w-[220px]">
+                    <input className="ey-inp" style={{ height: 28, padding: '0 8px' }} disabled={locked} value={item.ticariTanim ?? item.description ?? ''} onChange={(e) => onLineChange(index, { ticariTanim: e.target.value, description: e.target.value })} onBlur={onLineBlur} />
+                  </td>
+                  <td className="py-2 pr-2">
+                    <input className="ey-inp" style={{ height: 28, padding: '0 8px' }} disabled={locked} value={item.quantity === '—' ? '' : (item.quantity ?? '')} onChange={(e) => onLineChange(index, { quantity: e.target.value })} onBlur={onLineBlur} />
+                  </td>
+                  <td className="py-2 pr-2">
+                    <input className="ey-inp" style={{ height: 28, padding: '0 8px' }} disabled={locked} value={item.miktarBirimi ?? ''} onChange={(e) => onLineChange(index, { miktarBirimi: e.target.value })} onBlur={onLineBlur} />
+                  </td>
+                  <td className="py-2 pr-2">
+                    <input className="ey-inp" style={{ height: 28, padding: '0 8px' }} disabled={locked} value={item.birimFiyat === '—' ? '' : (item.birimFiyat ?? '')} onChange={(e) => onLineChange(index, { birimFiyat: e.target.value })} onBlur={onLineBlur} />
+                  </td>
+                  <td className="py-2 pr-2">
+                    <input className="ey-inp" style={{ height: 28, padding: '0 8px' }} disabled={locked} value={item.kiymet === '—' ? '' : (item.kiymet ?? '')} onChange={(e) => onLineChange(index, { kiymet: e.target.value })} onBlur={onLineBlur} />
+                  </td>
+                  <td className="py-2 pr-2">
+                    <input className="ey-inp" style={{ height: 28, padding: '0 8px' }} disabled={locked} value={item.mense === '—' ? '' : (item.mense ?? '')} onChange={(e) => onLineChange(index, { mense: e.target.value })} onBlur={onLineBlur} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </section>
     </div>
   );

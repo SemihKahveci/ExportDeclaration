@@ -358,23 +358,31 @@ export default function BeyannameYazimPage() {
 
   async function handleRewrite() {
     if (!selected || rewriting) return;
+    const importLane = isImportOperation(selected.operationType);
     try {
       const docs = await listDocuments(selected.id);
       const invoices = docs.filter((doc) =>
-        doc.type === 'INVOICE' || doc.type === 'E_INVOICE_XML' || doc.type === 'EXPORT_INVOICE'
+        doc.type === 'INVOICE'
+        || doc.type === 'E_INVOICE_XML'
+        || doc.type === 'EXPORT_INVOICE'
+        || (importLane && doc.type === 'ATR')
       );
       if (invoices.length === 0) {
-        toast('Yeniden yazılacak fatura bulunamadı.');
+        toast(importLane ? 'Yeniden yazılacak fatura / A.TR bulunamadı.' : 'Yeniden yazılacak fatura bulunamadı.');
         return;
       }
       rewriteInvoiceIds.current = invoices.map((doc) => doc._id);
       sawRewritePending.current = false;
-      // PDF + XML birlikte yeniden işlensin; tek dosya eski çift kalemleri bırakabiliyordu.
+      // PDF + XML (+ ithalatta A.TR) birlikte yeniden işlensin; tek dosya eski çift kalemleri bırakabiliyordu.
       for (const invoice of invoices) {
         await reprocessDocument(selected.id, invoice._id);
       }
       setRewriting(true);
-      toast('Fatura(lar) yeniden parse ediliyor. Beyanname yazımı işlem bitene kadar kapalı.');
+      toast(
+        importLane
+          ? 'Fatura / A.TR yeniden parse ediliyor. Beyanname yazımı işlem bitene kadar kapalı.'
+          : 'Fatura(lar) yeniden parse ediliyor. Beyanname yazımı işlem bitene kadar kapalı.'
+      );
     } catch (error) {
       toast(actionError(error, 'Fatura yeniden parse edilemedi.'), { duration: 7000 });
     }
@@ -388,10 +396,14 @@ export default function BeyannameYazimPage() {
       void (async () => {
         const docs = await listDocuments(selectedId).catch(() => []);
         const watchedIds = rewriteInvoiceIds.current;
+        const importLane = Boolean(selected && isImportOperation(selected.operationType));
         const invoices = watchedIds.length > 0
           ? docs.filter((doc) => watchedIds.includes(doc._id))
           : docs.filter((doc) =>
-            doc.type === 'INVOICE' || doc.type === 'E_INVOICE_XML' || doc.type === 'EXPORT_INVOICE'
+            doc.type === 'INVOICE'
+            || doc.type === 'E_INVOICE_XML'
+            || doc.type === 'EXPORT_INVOICE'
+            || (importLane && doc.type === 'ATR')
           );
         if (invoices.length === 0 || cancelled) return;
         if (invoices.some((doc) => doc.extractionStatus === 'PENDING')) {
@@ -516,6 +528,7 @@ export default function BeyannameYazimPage() {
 
   const importDetail = Boolean(selected && isImportOperation(selected.operationType));
   const exportDetail = Boolean(selected && !importDetail && isExportRegime(selected.rejim));
+  const writingDetail = exportDetail || importDetail;
 
   // ── Detail view ────────────────────────────────────────────────────────────
   return (
@@ -531,7 +544,7 @@ export default function BeyannameYazimPage() {
               <ChevronLeft size={14} strokeWidth={2.5} />
               <span>Beyanname Listesine Dön</span>
             </button>
-            {selected && !exportDetail && (
+            {selected && !writingDetail && (
               <button
                 onClick={() => navigate(`/evrak-hazirlik?declarationId=${encodeURIComponent(selected.id)}&ref=${encodeURIComponent(selected.ref)}`)}
                 className="inline-flex items-center gap-1 text-[12.5px] text-muted hover:text-accent transition-colors"
@@ -546,7 +559,7 @@ export default function BeyannameYazimPage() {
           </h1>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-3 mt-1 max-w-[56%]">
-          {selected && !exportDetail && (
+          {selected && !writingDetail && (
             <Button
               variant="default"
               icon={FileText}
@@ -599,8 +612,8 @@ export default function BeyannameYazimPage() {
         </div>
       </div>
 
-      {/* Stat cards — ihracat detay tasarımında yok */}
-      {!exportDetail && (
+      {/* Stat cards — yazım detay (ihracat/ithalat) tasarımında yok */}
+      {!writingDetail && (
       <div className="grid grid-cols-5 gap-3 mb-3 shrink-0">
         {stats ? (
           <>
@@ -644,9 +657,9 @@ export default function BeyannameYazimPage() {
       {selected && (
         <Card className="flex flex-col min-h-0 flex-1 overflow-hidden">
           <CardHead
-            title={exportDetail ? undefined : `${selected.ref} · ${selected.customer}`}
-            className={exportDetail ? 'items-start' : undefined}
-            titleNode={exportDetail ? (
+            title={writingDetail ? undefined : `${selected.ref} · ${selected.customer}`}
+            className={writingDetail ? 'items-start' : undefined}
+            titleNode={writingDetail ? (
               <div className="min-w-0">
                 <p className="text-[15px] font-bold text-text-strong leading-snug">
                   <span className="font-mono">{selected.ref}</span>
@@ -655,10 +668,11 @@ export default function BeyannameYazimPage() {
                 </p>
                 <p className="text-[12px] text-muted mt-0.5">
                   {selected.transportMode} · {selected.lineItems.length} kalem · {selected.rejim}
+                  {importDetail ? ' · İthalat' : ''}
                 </p>
               </div>
             ) : undefined}
-            sub={exportDetail ? undefined : `${selected.transportMode} · ${selected.lineItems.length} kalem · ${selected.rejim}`}
+            sub={writingDetail ? undefined : `${selected.transportMode} · ${selected.lineItems.length} kalem · ${selected.rejim}`}
             actions={
               <div className="flex items-center gap-2">
                 {selected.operationFileStatus === 'gtip-eksik' && (
@@ -685,7 +699,7 @@ export default function BeyannameYazimPage() {
                     </Button>
                   </>
                 )}
-                {exportDetail ? (
+                {writingDetail ? (
                   <span className="ey-bdg ey-b-blue"><i />{selected.durumLabel || 'Beyanname Yazımda'}</span>
                 ) : (
                   <Pill variant={selected.operationFileStatus === 'ic-kontrol' ? 'accent' : 'warn'}>
@@ -709,7 +723,7 @@ export default function BeyannameYazimPage() {
               }}
               className="px-5"
             />
-            {exportDetail && activeTab === 'yazim' && (
+            {writingDetail && activeTab === 'yazim' && (
               <div className="absolute right-5 top-1/2 -translate-y-1/2">
                 <Button
                   size="sm"
@@ -718,16 +732,18 @@ export default function BeyannameYazimPage() {
                   onClick={() => void handleRewrite()}
                   disabled={Boolean(rewriting || selected.parsing)}
                   writeCap="beyanname.write"
-                  title="Bu faturayı yeniden parse eder. İşlem bitene kadar yazım kapalı kalır."
+                  title={importDetail
+                    ? 'Fatura / A.TR yeniden parse edilir. İşlem bitene kadar yazım kapalı kalır.'
+                    : 'Bu faturayı yeniden parse eder. İşlem bitene kadar yazım kapalı kalır.'}
                 >
                   Tekrar Yaz
                 </Button>
               </div>
             )}
           </div>
-          <div className={`flex-1 min-h-0 overflow-y-auto ${exportDetail && activeTab === 'yazim' ? 'p-0' : 'px-6 py-5'}`}>
+          <div className={`flex-1 min-h-0 overflow-y-auto ${writingDetail && activeTab === 'yazim' ? 'p-0' : 'px-6 py-5'}`}>
             {(rewriting || selected.parsing) && (
-              <div className={exportDetail ? 'px-4 pt-3' : undefined}>
+              <div className={writingDetail ? 'px-4 pt-3' : undefined}>
                 <Note variant="warn">Parse devam ediyor. Beyanname yazımı işlem bitene kadar kapalı.</Note>
               </div>
             )}
