@@ -435,8 +435,13 @@ export function enforceVisionDocumentRoleAuthority(
     const text = normalized(value);
     if (text.length < 4 || /^\d/.test(text)) return false;
     if (/\b(?:CADDE|SOKAK|MAHALLE|MAAKOND|STREET|ROAD|AVENUE|NO|TEL|FAX|KARAYOLU)\b/.test(text)) return false;
-    return /[A-Z]/.test(text) && /\b(?:A S|AS|LTD|LIMITED|LLC|INC|CORP|GMBH|OU|OÜ|S A|SRL|ELEKTRIK|TECHNOLOGY|TEKNOLOJI|SYSTEM|SISTEM|INDUSTRY|COMPANY)\b/.test(text);
+    return /[A-Z]/.test(text) && /\b(?:A S|AS|LTD|LIMITED|LLC|INC|CORP|GMBH|OU|OÜ|S A|SRL|B V|BV|N V|NV|ELEKTRIK|TECHNOLOGY|TEKNOLOJI|SYSTEM|SISTEM|INDUSTRY|COMPANY|POULTRY|PROCESSING)\b/.test(text);
   };
+
+  const pageTextSparse = (pageNumber: number) => (pageText.get(pageNumber) ?? "").trim().length < 48;
+  // Sparse-OCR A.TR serials are letter-prefixed (e.g. AN04867138). Pure invoice
+  // numbers must not authorize circulationDocumentNo when OCR cannot show the role.
+  const atrSerialShape = (value: unknown) => /^[A-Z]{1,4}\d{6,14}$/i.test(String(value ?? "").replace(/\s+/g, "").trim());
 
   const partyAddressShape = (value: unknown) => {
     const text = normalized(value);
@@ -468,13 +473,26 @@ export function enforceVisionDocumentRoleAuthority(
     return false;
   };
 
-  const keepOnlyWithRole = (field: string, role: RegExp, corroboration?: (candidate: FieldCandidateEnvelope["fields"][string][number], pageNumber: number) => boolean) => {
+  const keepOnlyWithRole = (
+    field: string,
+    role: RegExp,
+    corroboration?: (candidate: FieldCandidateEnvelope["fields"][string][number], pageNumber: number) => boolean,
+    options?: { allowSparseOcr?: boolean; sparseOk?: (candidate: FieldCandidateEnvelope["fields"][string][number]) => boolean }
+  ) => {
     const source = fields[field];
     if (!source?.length) return;
     const retained = source.filter((candidate) => {
       const imageEvidence = candidate.evidence.filter((evidence) => evidence.contentSource === "PAGE_IMAGE");
       if (imageEvidence.length === 0) return true;
-      return imageEvidence.some((evidence) => role.test(pageText.get(evidence.pageNumber) ?? "") || Boolean(corroboration?.(candidate, evidence.pageNumber)));
+      return imageEvidence.some((evidence) => {
+        const text = pageText.get(evidence.pageNumber) ?? "";
+        // Scanned A.TR / green-form pages often have empty OCR; PAGE_IMAGE Vision
+        // values would otherwise be fail-closed despite a correct VLM read.
+        if (options?.allowSparseOcr && pageTextSparse(evidence.pageNumber)) {
+          return options.sparseOk ? options.sparseOk(candidate) : true;
+        }
+        return role.test(text) || Boolean(corroboration?.(candidate, evidence.pageNumber));
+      });
     });
     if (retained.length > 0) fields[field] = retained;
     else delete fields[field];
@@ -484,27 +502,52 @@ export function enforceVisionDocumentRoleAuthority(
   // same evidence page; a certificate label on another page cannot authorize
   // an unrelated invoice-table token.
   keepOnlyWithRole("originDocumentNo", /\b(?:MENSE\s*BELGESI|CERTIFICATE\s+OF\s+ORIGIN|ORIGIN\s+CERTIFICATE|COO)\b/);
-  keepOnlyWithRole("circulationDocumentNo", /\b(?:A\.?TR\.?|EUR\.?1|CIRCULATION\s+DOCUMENT|DOLASIM\s+BELGESI)\b/);
+  keepOnlyWithRole(
+    "circulationDocumentNo",
+    /\b(?:A\.?TR\.?|EUR\.?1|CIRCULATION\s+DOCUMENT|DOLASIM\s+BELGESI|GOEDERENVERKEER|WARENVERKEHRSBESCHEINIGUNG|MOVEMENT\s+CERTIFICATE|CERTIFICAAT\s+INZAKE)\b/i,
+    undefined,
+    { allowSparseOcr: true, sparseOk: (candidate) => atrSerialShape(candidate.value) }
+  );
   keepOnlyWithRole("previousDocumentNo", /\b(?:ONCEKI\s+BELGE|PREVIOUS\s+DOCUMENT)\b/);
 
   // Parties: repeated logos, addresses, shipment words and table text on later
   // pages are not party authority. Require an explicit seller/buyer semantic
   // role on the page that produced the vision candidate.
-  const sellerRole = /\b(?:SATICI|GONDERICI|IHRACATCI|SELLER|SUPPLIER|EXPORTER|SHIPPER|ABSENDER|VERKAEUFER|VERKAUFER)\b/;
-  const buyerRole = /\b(?:ALICI|MUSTERI|ITHALATCI|BUYER|CUSTOMER|IMPORTER|CONSIGNEE|BILL\s+TO|SOLD\s+TO|RECHNUNG\s+AN|KUNDE|EMPFAENGER|EMPFANGER|FIRMA\s*\/\s*ADRESSE)\b/;
-  keepOnlyWithRole("parties.seller.name", sellerRole, (candidate, page) => partyNameShape(candidate.value) && valueCorroboratedOnPage(candidate, page));
-  keepOnlyWithRole("parties.seller.address", sellerRole, (candidate, page) => partyAddressShape(candidate.value) && valueCorroboratedOnPage(candidate, page));
-  keepOnlyWithRole("parties.seller.country", sellerRole);
-  keepOnlyWithRole("parties.buyer.name", buyerRole, (candidate, page) => partyNameShape(candidate.value) && valueCorroboratedOnPage(candidate, page));
-  keepOnlyWithRole("parties.buyer.address", buyerRole, (candidate, page) => partyAddressShape(candidate.value) && valueCorroboratedOnPage(candidate, page));
-  keepOnlyWithRole("parties.buyer.country", buyerRole);
+  const sellerRole = /\b(?:SATICI|GONDERICI|IHRACATCI|SELLER|SUPPLIER|EXPORTER|EXPORTEUR|CONSIGNOR|SHIPPER|ABSENDER|VERKAEUFER|VERKAUFER|UITVOERDER)\b/i;
+  const buyerRole = /\b(?:ALICI|MUSTERI|ITHALATCI|BUYER|CUSTOMER|IMPORTER|CONSIGNEE|GEADRESSEERDE|BILL\s+TO|SOLD\s+TO|RECHNUNG\s+AN|KUNDE|EMPFAENGER|EMPFANGER|ONTVANGER|FIRMA\s*\/\s*ADRESSE)\b/i;
+  keepOnlyWithRole(
+    "parties.seller.name",
+    sellerRole,
+    (candidate, page) => partyNameShape(candidate.value) && (pageTextSparse(page) || valueCorroboratedOnPage(candidate, page)),
+    { allowSparseOcr: true, sparseOk: (candidate) => partyNameShape(candidate.value) }
+  );
+  keepOnlyWithRole(
+    "parties.seller.address",
+    sellerRole,
+    (candidate, page) => partyAddressShape(candidate.value) && (pageTextSparse(page) || valueCorroboratedOnPage(candidate, page)),
+    { allowSparseOcr: true, sparseOk: (candidate) => partyAddressShape(candidate.value) }
+  );
+  keepOnlyWithRole("parties.seller.country", sellerRole, undefined, { allowSparseOcr: true });
+  keepOnlyWithRole(
+    "parties.buyer.name",
+    buyerRole,
+    (candidate, page) => partyNameShape(candidate.value) && (pageTextSparse(page) || valueCorroboratedOnPage(candidate, page)),
+    { allowSparseOcr: true, sparseOk: (candidate) => partyNameShape(candidate.value) }
+  );
+  keepOnlyWithRole(
+    "parties.buyer.address",
+    buyerRole,
+    (candidate, page) => partyAddressShape(candidate.value) && (pageTextSparse(page) || valueCorroboratedOnPage(candidate, page)),
+    { allowSparseOcr: true, sparseOk: (candidate) => partyAddressShape(candidate.value) }
+  );
+  keepOnlyWithRole("parties.buyer.country", buyerRole, undefined, { allowSparseOcr: true });
 
   // Customs-country roles are independent semantic fields. A seller/buyer address,
   // a row origin or a port/city token cannot authorize them by itself.
   keepOnlyWithRole("origin", /\b(?:MENSEI|MENSE\s*I|COUNTRY\s+OF\s+ORIGIN|ORIGIN\s+OF\s+GOODS|URSPRUNG)\b/);
-  keepOnlyWithRole("exitCountry", /\b(?:CIKIS\s+ULKESI|COUNTRY\s+OF\s+(?:EXPORT|DEPARTURE))\b/);
-  keepOnlyWithRole("arrivalCountry", /\b(?:VARIS\s+ULKESI|COUNTRY\s+OF\s+ARRIVAL)\b/);
-  keepOnlyWithRole("destinationCountry", /\b(?:GIDECEGI\s+ULKE|COUNTRY\s+OF\s+FINAL\s+DESTINATION|FINAL\s+DESTINATION|PORT\s+OF\s+DESTINATION)\b/);
+  keepOnlyWithRole("exitCountry", /\b(?:CIKIS\s+ULKESI|COUNTRY\s+OF\s+(?:EXPORT|DEPARTURE)|LAND\s+VAN\s+UITVOER)\b/i, undefined, { allowSparseOcr: true });
+  keepOnlyWithRole("arrivalCountry", /\b(?:VARIS\s+ULKESI|COUNTRY\s+OF\s+ARRIVAL)\b/i);
+  keepOnlyWithRole("destinationCountry", /\b(?:GIDECEGI\s+ULKE|COUNTRY\s+OF\s+FINAL\s+DESTINATION|FINAL\s+DESTINATION|PORT\s+OF\s+DESTINATION|LAND\s+VAN\s+BESTEMMING)\b/i, undefined, { allowSparseOcr: true });
   keepOnlyWithRole("tradeCountry", /\b(?:TICARET\s+YAPILAN\s+ULKE|COUNTRY\s+OF\s+TRADE)\b/);
 
   // Goods origin is not the seller/buyer country. PAGE_IMAGE row origin needs
@@ -540,8 +583,8 @@ export function enforceVisionDocumentRoleAuthority(
   // collisions. Quantity/price values must not become invoice totals or
   // weights merely because the VLM returned the requested JSON key.
   keepOnlyWithRole("totalAmount", /\b(?:FATURA\s+TOPLAMI|GENEL\s+TOPLAM|ODENECEK\s+TUTAR|INVOICE\s+TOTAL|GRAND\s+TOTAL|TOTAL\s+AMOUNT|AMOUNT\s+DUE)\b/);
-  keepOnlyWithRole("grossWeight", /\b(?:BRUT|BRUTTO|GROSS)\s*(?:AGIRLIK|WEIGHT|KG)?\b|\b(?:GROSS\s+WEIGHT|BRUT\s+AGIRLIK)\b/);
-  keepOnlyWithRole("netWeight", /\b(?:NET)\s*(?:AGIRLIK|WEIGHT|KG)\b|\b(?:NET\s+WEIGHT|NET\s+AGIRLIK)\b/);
+  keepOnlyWithRole("grossWeight", /\b(?:BRUT|BRUTO|BRUTTO|GROSS)\s*(?:AGIRLIK|GEWICHT|WEIGHT|KG)?\b|\b(?:GROSS\s+WEIGHT|BRUT\s+AGIRLIK|BRUTO[\s-]?GEWICHT)\b/i, undefined, { allowSparseOcr: true });
+  keepOnlyWithRole("netWeight", /\b(?:NET)\s*(?:AGIRLIK|GEWICHT|WEIGHT|KG)\b|\b(?:NET\s+WEIGHT|NET\s+AGIRLIK|NETTO[\s-]?GEWICHT)\b/i);
   // Keep role labels aligned with invoiceShipmentCandidateDiscovery count/type cues
   // so PAGE_IMAGE values near PALET SAYISI / TOTAL CARTONS are not dropped.
   const packageTypeRole = /\b(?:AMBALAJ|KAP\s+CINSI|PAKET\s+TIPI|PACKAGE\s+TYPE|PACKAGING|PACKING\s+TYPE|PALET\s+(?:ADEDI|SAYISI)|PALLET\s+(?:COUNT|QTY|QUANTITY)|TOTAL\s+(?:CARTONS?|PALLETS?)|(?:KOLI|KOLLI)\s+(?:ADEDI|SAYISI))\b/;
