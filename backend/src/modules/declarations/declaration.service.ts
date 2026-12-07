@@ -6,8 +6,14 @@ import type { DocumentTypeValue } from "../../common/enums/documentType.js";
 import { DeclarationStatus } from "../../common/enums/declarationStatus.js";
 import { env } from "../../config/env.js";
 import { buildNormalizedDeclaration, fillMissingGoodsLineFields } from "../normalization/fieldResolver.service.js";
+import {
+  buildIthalatGoodsLinePriority,
+  buildIthalatPathPriorities,
+} from "../normalization/ithalatFieldSourcePriority.js";
 import type { ExtractedSource, NormalizedDeclaration } from "../normalization/normalizedDeclaration.types.js";
 import { getEvrimFirmaByNo, matchEvrimAliciForMusteri, matchEvrimGonderen } from "../export-code-tables/evrimVeriTables.js";
+import { isIthalatOperationType } from "../material-records/importMaterialGtipResolver.js";
+import { listIthalatDeclarationFieldRules } from "../customers/customer.service.js";
 import {
   validateMandatoryInvoicePresent,
   validateNormalizedDeclaration
@@ -641,7 +647,24 @@ export async function runNormalize(companyId: mongoose.Types.ObjectId, declarati
     });
   }
 
-  const { normalized, sourceTrace } = buildNormalizedDeclaration(sources);
+  const opType = dec.operation?.operationType;
+  const isIthalat = isIthalatOperationType(opType);
+  let buildOpts: Parameters<typeof buildNormalizedDeclaration>[1];
+  if (isIthalat && dec.operation?.customerId && dec.operation.gondericiNo != null) {
+    const ithalatRules = await listIthalatDeclarationFieldRules(
+      companyId,
+      String(dec.operation.customerId),
+      Number(dec.operation.gondericiNo)
+    );
+    const pathPriorities = buildIthalatPathPriorities(ithalatRules);
+    if (Object.keys(pathPriorities).length > 0) {
+      buildOpts = {
+        pathPriorities,
+        goodsLinePriority: buildIthalatGoodsLinePriority(pathPriorities),
+      };
+    }
+  }
+  const { normalized, sourceTrace } = buildNormalizedDeclaration(sources, buildOpts);
 
   // Foundation 5.4: invoice goods lines are promoted from the canonical generic
   // candidate path. Legacy extractedData remains available for non-migrated

@@ -7,8 +7,16 @@ function isEmpty(value: unknown): boolean {
   return value === undefined || value === null || value === "";
 }
 
-export function resolveField(path: string, extractedSources: ExtractedSource[]): FieldResolution {
-  const priorities = sourcePriorityRules[path] ?? [];
+export function resolveField(
+  path: string,
+  extractedSources: ExtractedSource[],
+  priorityOverride?: DocumentTypeValue[]
+): FieldResolution {
+  // İthalat müşteri/gönderici kuralları override verir; aksi halde ihracat global sırası.
+  const priorities =
+    priorityOverride && priorityOverride.length > 0
+      ? priorityOverride
+      : (sourcePriorityRules[path] ?? []);
 
   for (const sourceType of priorities) {
     const matches = extractedSources.filter((x) => x.type === sourceType);
@@ -27,12 +35,13 @@ function setPartyNested(
   target: NormalizedDeclaration["parties"],
   prefix: "seller" | "buyer" | "notify",
   sources: ExtractedSource[],
-  trace: Record<string, { value: unknown; source: DocumentTypeValue | null }>
+  trace: Record<string, { value: unknown; source: DocumentTypeValue | null }>,
+  pathPriorities?: Record<string, DocumentTypeValue[]>
 ): void {
   const base = `parties.${prefix}`;
   for (const sub of ["name", "taxNo", "address", "country"] as const) {
     const path = `${base}.${sub}`;
-    const { value, sourceType } = resolveField(path, sources);
+    const { value, sourceType } = resolveField(path, sources, pathPriorities?.[path]);
     if (!isEmpty(value)) {
       const party = (target[prefix] ??= {});
       (party as Record<string, unknown>)[sub] = value;
@@ -66,9 +75,16 @@ export function fillMissingGoodsLineFields(target: GoodsLine, source: GoodsLine)
   }
 }
 
-function resolveGoodsLines(sources: ExtractedSource[]): { lines: GoodsLine[]; source: DocumentTypeValue | null } {
+function resolveGoodsLines(
+  sources: ExtractedSource[],
+  goodsPriorityOverride?: DocumentTypeValue[] | null
+): { lines: GoodsLine[]; source: DocumentTypeValue | null } {
   let primary: { lines: GoodsLine[]; source: DocumentTypeValue } | undefined;
-  for (const sourceType of goodsLineSourcePriority) {
+  const priority =
+    goodsPriorityOverride && goodsPriorityOverride.length > 0
+      ? goodsPriorityOverride
+      : goodsLineSourcePriority;
+  for (const sourceType of priority) {
     const matches = sources.filter((x) => x.type === sourceType);
     for (const source of matches) {
       const raw = source.data?.goodsLines;
@@ -147,9 +163,10 @@ function assignScalar(
   target: Record<string, unknown>,
   path: string,
   sources: ExtractedSource[],
-  trace: Record<string, { value: unknown; source: DocumentTypeValue | null }>
+  trace: Record<string, { value: unknown; source: DocumentTypeValue | null }>,
+  pathPriorities?: Record<string, DocumentTypeValue[]>
 ): void {
-  const { value, sourceType } = resolveField(path, sources);
+  const { value, sourceType } = resolveField(path, sources, pathPriorities?.[path]);
   if (!isEmpty(value)) {
     const parts = path.split(".");
     let cur: Record<string, unknown> = target;
@@ -163,10 +180,20 @@ function assignScalar(
   }
 }
 
-export function buildNormalizedDeclaration(sources: ExtractedSource[]): {
+export type BuildNormalizedOptions = {
+  /** İthalat gönderici kurallarından path öncelikleri; yoksa ihracat global kuralları. */
+  pathPriorities?: Record<string, DocumentTypeValue[]>;
+  goodsLinePriority?: DocumentTypeValue[] | null;
+};
+
+export function buildNormalizedDeclaration(
+  sources: ExtractedSource[],
+  options?: BuildNormalizedOptions
+): {
   normalized: NormalizedDeclaration;
   sourceTrace: Record<string, { value: unknown; source: DocumentTypeValue | null }>;
 } {
+  const pathPriorities = options?.pathPriorities;
   const trace: Record<string, { value: unknown; source: DocumentTypeValue | null }> = {};
   const normalized: NormalizedDeclaration = {
     header: {},
@@ -189,16 +216,21 @@ export function buildNormalizedDeclaration(sources: ExtractedSource[]): {
     "packageInfo.totalPackage",
     "packageInfo.packageType",
     "packageInfo.grossKg",
-    "packageInfo.netKg"
+    "packageInfo.netKg",
+    "finance.freight",
+    "finance.insurance",
+    "documents.circulationDocumentNo",
+    "documents.originDocumentNo",
+    "documents.previousDocumentNo",
   ]) {
-    assignScalar(flatTarget, path, sources, trace);
+    assignScalar(flatTarget, path, sources, trace, pathPriorities);
   }
 
-  setPartyNested(normalized.parties, "seller", sources, trace);
-  setPartyNested(normalized.parties, "buyer", sources, trace);
+  setPartyNested(normalized.parties, "seller", sources, trace, pathPriorities);
+  setPartyNested(normalized.parties, "buyer", sources, trace, pathPriorities);
 
 
-  const { lines, source } = resolveGoodsLines(sources);
+  const { lines, source } = resolveGoodsLines(sources, options?.goodsLinePriority);
   normalized.goodsLines = lines;
   if (lines.length > 0) {
     trace["goodsLines"] = { value: lines, source };
