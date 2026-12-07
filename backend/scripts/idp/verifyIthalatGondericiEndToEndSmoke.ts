@@ -91,8 +91,8 @@ async function main(): Promise<void> {
         fileStatus: "yeni-talep",
       },
     });
-    // Mapper Number(null) → 0; ihracatta anlamlı gönderici olmamalı
-    assert.ok(!(exportOk.operation?.gondericiNo));
+    // İhracatta gönderici yok; null kalmalı (0'a düşmemeli)
+    assert.equal(exportOk.operation?.gondericiNo, null);
 
     await replaceIthalatDeclarationFieldRules(companyId, String(matched._id), pick.gondericiNo, [
       {

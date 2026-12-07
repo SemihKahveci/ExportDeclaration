@@ -97,8 +97,12 @@ function toOperationDto(op?: OperationMetaDoc): OperationMetaDto | undefined {
     holdPreviousStatus: op.holdPreviousStatus ?? "",
     holdNote: op.holdNote ?? "",
     returnNotice: op.returnNotice ?? "",
-    gondericiNo: Number.isFinite(Number(op.gondericiNo)) ? Number(op.gondericiNo) : null,
-    gondericiAdi: op.gondericiAdi ?? null,
+    gondericiNo: (() => {
+      if (op.gondericiNo == null || op.gondericiNo === ("" as unknown)) return null;
+      const n = Number(op.gondericiNo);
+      return Number.isFinite(n) && n > 0 ? n : null;
+    })(),
+    gondericiAdi: op.gondericiAdi?.trim() ? op.gondericiAdi : null,
     workflowHistory: (op.workflowHistory ?? []).map((h) => ({
       action: h.action,
       fromStatus: h.fromStatus,
