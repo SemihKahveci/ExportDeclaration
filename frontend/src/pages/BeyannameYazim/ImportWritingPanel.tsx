@@ -85,13 +85,13 @@ export default function ImportWritingPanel({
           <Field label="Fatura No" value={fv(fieldValues, 'Fatura No')} onChange={(v) => onFieldChange('Fatura No', v)} locked={locked} />
           <Field label="Fatura Tarihi" value={fv(fieldValues, 'Fatura Tarihi')} onChange={(v) => onFieldChange('Fatura Tarihi', v)} locked={locked} />
           <Field label="Döviz" value={fv(fieldValues, 'Döviz Cinsi')} onChange={(v) => onFieldChange('Döviz Cinsi', v)} locked={locked} />
-          <Field label="Fatura Toplamı" value={fv(fieldValues, 'Fatura Toplamı')} onChange={(v) => onFieldChange('Fatura Toplamı', v)} locked={locked} />
+          <Field label="Fatura Toplamı" value={fv(fieldValues, 'Toplam Fatura Bedeli')} onChange={(v) => onFieldChange('Toplam Fatura Bedeli', v)} locked={locked} />
           <Field label="Teslim Şekli" value={fv(fieldValues, 'Teslim Şekli')} onChange={(v) => onFieldChange('Teslim Şekli', v)} locked={locked} />
           <Field label="Ödeme Şekli" value={fv(fieldValues, 'Ödeme Şekli')} onChange={(v) => onFieldChange('Ödeme Şekli', v)} locked={locked} />
           <Field label="Navlun" value={fv(fieldValues, 'Navlun')} onChange={(v) => onFieldChange('Navlun', v)} locked={locked} />
           <Field label="Sigorta" value={fv(fieldValues, 'Sigorta')} onChange={(v) => onFieldChange('Sigorta', v)} locked={locked} />
-          <Field label="Brüt KG" value={fv(fieldValues, 'Brüt KG')} onChange={(v) => onFieldChange('Brüt KG', v)} locked={locked} />
-          <Field label="Net KG" value={fv(fieldValues, 'Net KG')} onChange={(v) => onFieldChange('Net KG', v)} locked={locked} />
+          <Field label="Brüt KG" value={fv(fieldValues, 'Brüt Kilo')} onChange={(v) => onFieldChange('Brüt Kilo', v)} locked={locked} />
+          <Field label="Net KG" value={fv(fieldValues, 'Net Kilo')} onChange={(v) => onFieldChange('Net Kilo', v)} locked={locked} />
         </div>
       </section>
 
@@ -110,7 +110,7 @@ export default function ImportWritingPanel({
         <table className="w-full min-w-[920px] border-collapse text-[12.5px]">
           <thead>
             <tr className="text-left text-muted border-b border-line">
-              {['#', 'Malzeme', 'GTİP', 'Tanım', 'Miktar', 'Birim', 'Birim Fiyat', 'Toplam', 'Menşe'].map((h) => (
+              {['#', 'Malzeme / Article', 'GTİP (müşteri)', 'Tanım', 'Miktar', 'Birim', 'Birim Fiyat', 'Toplam', 'Menşe'].map((h) => (
                 <th key={h} className="py-2 pr-2 font-bold">{h}</th>
               ))}
             </tr>
