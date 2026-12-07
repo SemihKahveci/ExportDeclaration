@@ -66,6 +66,8 @@ customerRouter.post("/:customerId/notification-rules", asyncHandler(ctrl.postNot
 customerRouter.patch("/notification-rules/:id", asyncHandler(ctrl.patchNotifyRule));
 customerRouter.delete("/notification-rules/:id", asyncHandler(ctrl.deleteNotifyRule));
 
+customerRouter.get("/:customerId/ithalat-gondericiler", asyncHandler(ctrl.getIthalatGondericiler));
+
 customerRouter.get("/:customerId/declaration-field-rules", asyncHandler(ctrl.getDeclFieldRules));
 customerRouter.post("/:customerId/declaration-field-rules", asyncHandler(ctrl.postDeclFieldRule));
 customerRouter.patch("/declaration-field-rules/:id", asyncHandler(ctrl.patchDeclFieldRule));

@@ -125,6 +125,11 @@ export async function deleteNotifyRule(req: Request, res: Response): Promise<voi
   res.json({ ok: true, data: { deleted: true } });
 }
 
+export async function getIthalatGondericiler(req: Request, res: Response): Promise<void> {
+  const data = await svc.listIthalatGondericilerForCustomer(cid(req), req.params.customerId!);
+  res.json({ ok: true, data });
+}
+
 export async function getDeclFieldRules(req: Request, res: Response): Promise<void> {
   const data = await svc.listDeclarationFieldRules(cid(req), req.params.customerId!);
   res.json({ ok: true, data });

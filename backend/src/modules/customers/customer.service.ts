@@ -32,6 +32,23 @@ import {
   type MailDomainDto,
   type NotificationRuleDto
 } from "./customer.mapper.js";
+import { listIthalatGondericiByMusteriAdi } from "../export-code-tables/ithalatMusteriGondericiTables.js";
+
+export type IthalatGondericiDto = {
+  gondericiNo: number;
+  gondericiAdi: string;
+  musteriNo: number;
+  musteriAdi: string;
+  label: string;
+};
+
+export type IthalatGondericiListDto = {
+  customerId: string;
+  customerName: string;
+  matchMode: "name";
+  matched: boolean;
+  items: IthalatGondericiDto[];
+};
 
 function requireCustomerId(customerId: unknown): string {
   const id = typeof customerId === "string" ? customerId.trim() : "";
@@ -121,6 +138,32 @@ export async function updateCustomer(
   await existing.save();
   const addressCount = await CustomerAddressModel.countDocuments({ companyId, customerId: id });
   return toCustomerDto(existing, addressCount);
+}
+
+/** İthalat gönderici listesi — CSV, şimdilik müşteri ünvanı ile eşlenir. */
+export async function listIthalatGondericilerForCustomer(
+  companyId: mongoose.Types.ObjectId,
+  customerId: string
+): Promise<IthalatGondericiListDto> {
+  const cid = requireCustomerId(customerId);
+  const customer = await CustomerModel.findOne({ _id: cid, companyId }).lean();
+  if (!customer) throw new HttpError(404, "Müşteri bulunamadı.");
+
+  const customerName = String(customer.name ?? "").trim();
+  const rows = listIthalatGondericiByMusteriAdi(customerName);
+  return {
+    customerId: cid,
+    customerName,
+    matchMode: "name",
+    matched: rows.length > 0,
+    items: rows.map((row) => ({
+      gondericiNo: row.gondericiNo,
+      gondericiAdi: row.gondericiAdi,
+      musteriNo: row.musteriNo,
+      musteriAdi: row.musteriAdi,
+      label: `${row.gondericiNo} – ${row.gondericiAdi}`,
+    })),
+  };
 }
 
 export async function deleteCustomer(
