@@ -36,12 +36,12 @@ import type { IthalatGondericiItem } from '../../services/customers';
 
 const TABS = [
   { key: 'addr',       label: 'Adresler'                       },
-  { key: 'gon',        label: 'Göndericiler'                   },
   { key: 'mail',       label: 'Müşteri Mailleri'               },
   { key: 'rule',       label: 'Evrak Kuralları'                },
   { key: 'notify',     label: 'Bildirim Kuralları'             },
   /** Gizli: kod/API duruyor; UI’da gösterilmiyor. */
   { key: 'declfields', label: 'Beyanname Alan Kuralları', hidden: true },
+  { key: 'gon',        label: 'Göndericiler'                   },
   { key: 'ithalatfields', label: 'İthalat Beyanname Kuralları' },
 ];
 
