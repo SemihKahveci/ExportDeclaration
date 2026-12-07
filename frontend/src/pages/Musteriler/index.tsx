@@ -28,11 +28,14 @@ import DocRulesTab from './DocRulesTab';
 import NotifyRulesTab from './NotifyRulesTab';
 import DeclFieldRulesTab from './DeclFieldRulesTab';
 import DeclFieldRuleDrawer from './DeclFieldRuleDrawer';
+import GondericilerTab from './GondericilerTab';
 import CustomerDrawer, { type DrawerMode, type DrawerPayload } from './CustomerDrawer';
 import MtAssignmentCard from './MtAssignmentCard';
+import type { IthalatGondericiItem } from '../../services/customers';
 
 const TABS = [
   { key: 'addr',       label: 'Adresler'                  },
+  { key: 'gon',        label: 'Göndericiler'              },
   { key: 'mail',       label: 'Müşteri Mailleri'          },
   { key: 'rule',       label: 'Evrak Kuralları'           },
   { key: 'notify',     label: 'Bildirim Kuralları'        },
@@ -69,6 +72,8 @@ export default function MusterilerPage() {
   const [docRules, setDocRules] = useState<DocumentRule[]>([]);
   const [notifyRules, setNotifyRules] = useState<NotificationRule[]>([]);
   const [declFieldRules, setDeclFieldRules] = useState<DeclarationFieldRule[]>([]);
+  const [gondericiler, setGondericiler] = useState<IthalatGondericiItem[]>([]);
+  const [gondericiMatched, setGondericiMatched] = useState(false);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerMode, setDrawerMode] = useState<DrawerMode>('addr');
@@ -122,12 +127,14 @@ export default function MusterilerPage() {
       setDocRules([]);
       setNotifyRules([]);
       setDeclFieldRules([]);
+      setGondericiler([]);
+      setGondericiMatched(false);
       setLoading(false);
       return;
     }
     setLoading(true);
     setSelectedAddrIdx(0);
-    setActiveTab('addr');
+    setActiveTab((prev) => (requestedTab && TABS.some((t) => t.key === requestedTab) ? prev : 'addr'));
     Promise.all([
       customersService.getAddresses(selectedId),
       customersService.getDomains(selectedId),
@@ -135,21 +142,24 @@ export default function MusterilerPage() {
       customersService.getDocRules(selectedId),
       customersService.getNotifyRules(selectedId),
       declarationFieldRulesService.getRules(selectedId),
+      customersService.getIthalatGondericiler(selectedId),
     ])
-      .then(([addrs, doms, mls, rules, nrules, dfrules]) => {
+      .then(([addrs, doms, mls, rules, nrules, dfrules, gon]) => {
         setAddresses(addrs);
         setDomains(doms);
         setMails(mls);
         setDocRules(rules);
         setNotifyRules(nrules);
         setDeclFieldRules(dfrules);
+        setGondericiler(gon.items);
+        setGondericiMatched(gon.matched);
         setLoading(false);
       })
       .catch((err) => {
         toast(errorMessage(err, 'Müşteri verileri yüklenemedi'));
         setLoading(false);
       });
-  }, [selectedId, toast]);
+  }, [selectedId, toast, requestedTab]);
 
   const selectedCustomer = customers.find((c) => c.id === selectedId);
 
@@ -430,6 +440,13 @@ export default function MusterilerPage() {
                     onCopy={handleCopyAddress}
                     onNew={() => openDrawer('addr')}
                     onEdit={() => openDrawer('addr', selectedAddrIdx)}
+                  />
+                )}
+                {activeTab === 'gon' && (
+                  <GondericilerTab
+                    customerName={selectedCustomer?.name ?? ''}
+                    items={gondericiler}
+                    matched={gondericiMatched}
                   />
                 )}
                 {activeTab === 'mail' && (
