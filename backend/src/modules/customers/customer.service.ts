@@ -149,7 +149,9 @@ export async function listIthalatGondericilerForCustomer(
   customerId: string
 ): Promise<IthalatGondericiListDto> {
   const cid = requireCustomerId(customerId);
-  const customer = await CustomerModel.findOne({ _id: cid, companyId }).lean();
+  const customer = await CustomerModel.findOne({ _id: cid, companyId })
+    .select({ name: 1 })
+    .lean<{ name?: string } | null>();
   if (!customer) throw new HttpError(404, "Müşteri bulunamadı.");
 
   const customerName = String(customer.name ?? "").trim();

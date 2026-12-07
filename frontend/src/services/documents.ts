@@ -74,7 +74,7 @@ export const evrakService = {
     if (isMongoId(fileId)) return [];
     return [];
   },
-  getPreview: async (docName: string, declarationId?: string, documentId?: string): Promise<DocPreviewData | null> => {
+  getPreview: async (_docName: string, declarationId?: string, documentId?: string): Promise<DocPreviewData | null> => {
     if (declarationId && documentId && isMongoId(declarationId)) {
       const live = await import('./liveApi').then((m) => m.fetchEvrakPreview(declarationId, documentId));
       return live;
