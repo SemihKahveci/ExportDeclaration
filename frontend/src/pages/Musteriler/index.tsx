@@ -29,17 +29,19 @@ import NotifyRulesTab from './NotifyRulesTab';
 import DeclFieldRulesTab from './DeclFieldRulesTab';
 import DeclFieldRuleDrawer from './DeclFieldRuleDrawer';
 import GondericilerTab from './GondericilerTab';
+import IthalatDeclRulesTab from './IthalatDeclRulesTab';
 import CustomerDrawer, { type DrawerMode, type DrawerPayload } from './CustomerDrawer';
 import MtAssignmentCard from './MtAssignmentCard';
 import type { IthalatGondericiItem } from '../../services/customers';
 
 const TABS = [
-  { key: 'addr',       label: 'Adresler'                  },
-  { key: 'gon',        label: 'Göndericiler'              },
-  { key: 'mail',       label: 'Müşteri Mailleri'          },
-  { key: 'rule',       label: 'Evrak Kuralları'           },
-  { key: 'notify',     label: 'Bildirim Kuralları'        },
-  { key: 'declfields', label: 'Beyanname Alan Kuralları'  },
+  { key: 'addr',       label: 'Adresler'                       },
+  { key: 'gon',        label: 'Göndericiler'                   },
+  { key: 'mail',       label: 'Müşteri Mailleri'               },
+  { key: 'rule',       label: 'Evrak Kuralları'                },
+  { key: 'notify',     label: 'Bildirim Kuralları'             },
+  { key: 'declfields', label: 'Beyanname Alan Kuralları'       },
+  { key: 'ithalatfields', label: 'İthalat Beyanname Kuralları' },
 ];
 
 function errorMessage(err: unknown, fallback: string): string {
@@ -485,6 +487,13 @@ export default function MusterilerPage() {
                     }
                     onEdit={(id) => openDfrDrawer(id)}
                     onDelete={handleDfrDelete}
+                  />
+                )}
+                {activeTab === 'ithalatfields' && (
+                  <IthalatDeclRulesTab
+                    customerId={selectedId}
+                    gondericiler={gondericiler}
+                    docRules={docRules}
                   />
                 )}
               </>

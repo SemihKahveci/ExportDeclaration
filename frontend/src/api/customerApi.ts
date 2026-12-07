@@ -2,7 +2,8 @@ import {
   apiDeleteJson,
   apiGetJson,
   apiPatchJson,
-  apiPostJson
+  apiPostJson,
+  apiPutJson
 } from "./apiClient";
 import type {
   CustomerAddress,
@@ -212,6 +213,47 @@ export async function listIthalatGondericiler(
 ): Promise<IthalatGondericiList> {
   return apiGetJson<IthalatGondericiList>(
     `/api/customers/${encodeURIComponent(customerId)}/ithalat-gondericiler`
+  );
+}
+
+export type IthalatDeclarationFieldRuleDto = {
+  id: string;
+  customerId: string;
+  gondericiNo: number;
+  fieldGroup: string;
+  fieldName: string;
+  primarySource: string;
+  fallbackSource: string;
+  status: "Aktif" | "Pasif";
+};
+
+export async function listIthalatDeclarationFieldRules(
+  customerId: string,
+  gondericiNo?: number
+): Promise<IthalatDeclarationFieldRuleDto[]> {
+  const qs =
+    gondericiNo != null && Number.isFinite(gondericiNo)
+      ? `?gondericiNo=${encodeURIComponent(String(gondericiNo))}`
+      : "";
+  return apiGetJson<IthalatDeclarationFieldRuleDto[]>(
+    `/api/customers/${encodeURIComponent(customerId)}/ithalat-declaration-field-rules${qs}`
+  );
+}
+
+export async function replaceIthalatDeclarationFieldRules(
+  customerId: string,
+  gondericiNo: number,
+  rules: Array<{
+    fieldGroup: string;
+    fieldName: string;
+    primarySource: string;
+    fallbackSource: string;
+    status?: "Aktif" | "Pasif";
+  }>
+): Promise<IthalatDeclarationFieldRuleDto[]> {
+  return apiPutJson<IthalatDeclarationFieldRuleDto[]>(
+    `/api/customers/${encodeURIComponent(customerId)}/ithalat-declaration-field-rules/${encodeURIComponent(String(gondericiNo))}`,
+    { rules }
   );
 }
 

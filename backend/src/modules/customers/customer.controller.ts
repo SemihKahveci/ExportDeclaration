@@ -130,6 +130,29 @@ export async function getIthalatGondericiler(req: Request, res: Response): Promi
   res.json({ ok: true, data });
 }
 
+export async function getIthalatDeclFieldRules(req: Request, res: Response): Promise<void> {
+  const raw = typeof req.query.gondericiNo === "string" ? Number(req.query.gondericiNo) : undefined;
+  const gondericiNo = raw != null && Number.isFinite(raw) ? raw : undefined;
+  const data = await svc.listIthalatDeclarationFieldRules(cid(req), req.params.customerId!, gondericiNo);
+  res.json({ ok: true, data });
+}
+
+export async function putIthalatDeclFieldRules(req: Request, res: Response): Promise<void> {
+  const gondericiNo = Number(req.params.gondericiNo);
+  const rules = Array.isArray((req.body as { rules?: unknown })?.rules)
+    ? ((req.body as { rules: unknown[] }).rules as Array<Record<string, unknown>>)
+    : Array.isArray(req.body)
+      ? (req.body as Array<Record<string, unknown>>)
+      : [];
+  const data = await svc.replaceIthalatDeclarationFieldRules(
+    cid(req),
+    req.params.customerId!,
+    gondericiNo,
+    rules
+  );
+  res.json({ ok: true, data });
+}
+
 export async function getDeclFieldRules(req: Request, res: Response): Promise<void> {
   const data = await svc.listDeclarationFieldRules(cid(req), req.params.customerId!);
   res.json({ ok: true, data });

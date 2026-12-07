@@ -257,3 +257,43 @@ DeclarationFieldRuleSchema.index({ companyId: 1, customerId: 1 });
 export const DeclarationFieldRuleModel =
   mongoose.models.DeclarationFieldRule ??
   mongoose.model<DeclarationFieldRuleDoc>("DeclarationFieldRule", DeclarationFieldRuleSchema);
+
+/** İthalat: müşteri + göndericiye özgü alan kaynak kuralları. */
+export interface IthalatDeclarationFieldRuleDoc extends mongoose.Document {
+  companyId: mongoose.Types.ObjectId;
+  customerId: string;
+  gondericiNo: number;
+  fieldGroup: string;
+  fieldName: string;
+  primarySource: string;
+  fallbackSource: string;
+  status: "Aktif" | "Pasif";
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const IthalatDeclarationFieldRuleSchema = new Schema(
+  {
+    companyId: { type: Schema.Types.ObjectId, required: true, index: true },
+    customerId: { type: String, required: true, index: true },
+    gondericiNo: { type: Number, required: true, index: true },
+    fieldGroup: { type: String, required: true },
+    fieldName: { type: String, required: true },
+    primarySource: { type: String, default: "" },
+    fallbackSource: { type: String, default: "" },
+    status: { type: String, enum: ["Aktif", "Pasif"], default: "Aktif" },
+  },
+  { timestamps: true }
+);
+
+IthalatDeclarationFieldRuleSchema.index(
+  { companyId: 1, customerId: 1, gondericiNo: 1, fieldName: 1 },
+  { unique: true }
+);
+
+export const IthalatDeclarationFieldRuleModel =
+  mongoose.models.IthalatDeclarationFieldRule ??
+  mongoose.model<IthalatDeclarationFieldRuleDoc>(
+    "IthalatDeclarationFieldRule",
+    IthalatDeclarationFieldRuleSchema
+  );

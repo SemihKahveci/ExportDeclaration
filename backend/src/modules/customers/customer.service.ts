@@ -10,6 +10,7 @@ import {
   CustomerModel,
   CustomerNotificationRuleModel,
   DeclarationFieldRuleModel,
+  IthalatDeclarationFieldRuleModel,
   DECL_FIELD_CONFLICT_ACTIONS,
   DOC_RULE_REMINDER_TYPES,
   EVRIM_STATUSES,
@@ -22,6 +23,7 @@ import {
   toDeclarationFieldRuleDto,
   toDocumentRuleDto,
   toDomainDto,
+  toIthalatDeclarationFieldRuleDto,
   toMailDto,
   toNotificationRuleDto,
   type CustomerAddressDto,
@@ -29,6 +31,7 @@ import {
   type CustomerMailDto,
   type DeclarationFieldRuleDto,
   type DocumentRuleDto,
+  type IthalatDeclarationFieldRuleDto,
   type MailDomainDto,
   type NotificationRuleDto
 } from "./customer.mapper.js";
@@ -747,4 +750,73 @@ export async function deleteDeclarationFieldRule(
   if (!mongoose.isValidObjectId(id)) throw new HttpError(400, "Geçersiz kural id.");
   const deleted = await DeclarationFieldRuleModel.findOneAndDelete({ _id: id, companyId });
   if (!deleted) throw new HttpError(404, "Alan kuralı bulunamadı.");
+}
+
+export async function listIthalatDeclarationFieldRules(
+  companyId: mongoose.Types.ObjectId,
+  customerId: string,
+  gondericiNo?: number
+): Promise<IthalatDeclarationFieldRuleDto[]> {
+  const cid = requireCustomerId(customerId);
+  await assertCustomerExists(companyId, cid);
+  const filter: Record<string, unknown> = { companyId, customerId: cid };
+  if (gondericiNo != null && Number.isFinite(gondericiNo)) {
+    filter.gondericiNo = gondericiNo;
+  }
+  const rows = await IthalatDeclarationFieldRuleModel.find(filter).sort({
+    gondericiNo: 1,
+    fieldGroup: 1,
+    fieldName: 1,
+  });
+  return rows.map(toIthalatDeclarationFieldRuleDto);
+}
+
+/** Gönderici için alan kurallarını toplu yazar (boş kaynaklı satırlar silinir). */
+export async function replaceIthalatDeclarationFieldRules(
+  companyId: mongoose.Types.ObjectId,
+  customerId: string,
+  gondericiNo: number,
+  rules: Array<{
+    fieldGroup?: string;
+    fieldName?: string;
+    primarySource?: string;
+    fallbackSource?: string;
+    status?: "Aktif" | "Pasif";
+  }>
+): Promise<IthalatDeclarationFieldRuleDto[]> {
+  const cid = requireCustomerId(customerId);
+  await assertCustomerExists(companyId, cid);
+  if (!Number.isFinite(gondericiNo) || gondericiNo <= 0) {
+    throw new HttpError(400, "gondericiNo gerekli.");
+  }
+  if (!Array.isArray(rules)) throw new HttpError(400, "rules dizi olmalı.");
+
+  const cleaned = rules
+    .map((row) => ({
+      fieldGroup: String(row.fieldGroup ?? "").trim(),
+      fieldName: String(row.fieldName ?? "").trim(),
+      primarySource: String(row.primarySource ?? "").trim(),
+      fallbackSource: String(row.fallbackSource ?? "").trim(),
+      status: row.status === "Pasif" ? ("Pasif" as const) : ("Aktif" as const),
+    }))
+    .filter((row) => row.fieldGroup && row.fieldName && (row.primarySource || row.fallbackSource));
+
+  await IthalatDeclarationFieldRuleModel.deleteMany({
+    companyId,
+    customerId: cid,
+    gondericiNo,
+  });
+
+  if (cleaned.length > 0) {
+    await IthalatDeclarationFieldRuleModel.insertMany(
+      cleaned.map((row) => ({
+        companyId,
+        customerId: cid,
+        gondericiNo,
+        ...row,
+      }))
+    );
+  }
+
+  return listIthalatDeclarationFieldRules(companyId, cid, gondericiNo);
 }

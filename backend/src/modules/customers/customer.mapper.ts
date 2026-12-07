@@ -5,7 +5,8 @@ import type {
   CustomerMailDoc,
   CustomerMailDomainDoc,
   CustomerNotificationRuleDoc,
-  DeclarationFieldRuleDoc
+  DeclarationFieldRuleDoc,
+  IthalatDeclarationFieldRuleDoc
 } from "./customer.models.js";
 
 export interface CustomerDto {
@@ -171,6 +172,32 @@ export function toDeclarationFieldRuleDto(doc: DeclarationFieldRuleDoc): Declara
     conflictAction: doc.conflictAction,
     status: doc.status,
     description: doc.description ?? ""
+  };
+}
+
+export interface IthalatDeclarationFieldRuleDto {
+  id: string;
+  customerId: string;
+  gondericiNo: number;
+  fieldGroup: string;
+  fieldName: string;
+  primarySource: string;
+  fallbackSource: string;
+  status: "Aktif" | "Pasif";
+}
+
+export function toIthalatDeclarationFieldRuleDto(
+  doc: IthalatDeclarationFieldRuleDoc
+): IthalatDeclarationFieldRuleDto {
+  return {
+    id: String(doc._id),
+    customerId: doc.customerId,
+    gondericiNo: doc.gondericiNo,
+    fieldGroup: doc.fieldGroup,
+    fieldName: doc.fieldName,
+    primarySource: doc.primarySource ?? "",
+    fallbackSource: doc.fallbackSource ?? "",
+    status: doc.status,
   };
 }
 
