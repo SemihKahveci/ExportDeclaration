@@ -48,6 +48,9 @@ export interface OperationMetaDoc {
   holdPreviousStatus?: string;
   holdNote?: string;
   returnNotice?: string;
+  /** İthalat: CSV kaynaklı tedarikçi/gönderici (Yeni Talep). */
+  gondericiNo?: number | null;
+  gondericiAdi?: string | null;
 }
 
 export type ApprovalWorkflowStatus = "FIRST_PENDING" | "SECOND_PENDING" | "APPROVED" | "RETURNED";
@@ -175,6 +178,8 @@ const OperationMetaSchema = new Schema(
     holdPreviousStatus: { type: String, default: "", trim: true },
     holdNote: { type: String, default: "", trim: true },
     returnNotice: { type: String, default: "", trim: true },
+    gondericiNo: { type: Number, default: null },
+    gondericiAdi: { type: String, default: null, trim: true },
     workflowHistory: { type: [OperationWorkflowHistorySchema], default: [] }
   },
   { _id: false }

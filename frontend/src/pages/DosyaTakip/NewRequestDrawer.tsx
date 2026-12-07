@@ -5,7 +5,7 @@ import Button from '../../components/ui/Button';
 import { Field, Input, Select, Textarea } from '../../components/ui/Fields';
 import Note from '../../components/ui/Note';
 import UploadBox from '../../components/ui/UploadBox';
-import { customersService } from '../../services/customers';
+import { customersService, type IthalatGondericiItem } from '../../services/customers';
 import { usersService } from '../../services/users';
 import type { AssignableUser } from '../../api/userApi';
 import type { CustomerListItem } from '../../types';
@@ -18,6 +18,8 @@ export interface NewRequestPayload {
   transportMode: string;
   assigneeName: string | null;
   cutoffAt: string | null;
+  gondericiNo?: number | null;
+  gondericiAdi?: string | null;
   files: File[];
 }
 
@@ -44,6 +46,11 @@ export default function NewRequestDrawer({ open, onClose, onSave }: NewRequestDr
   const [cutoffAt, setCutoffAt] = useState('');
   const [saving, setSaving] = useState(false);
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [gondericiler, setGondericiler] = useState<IthalatGondericiItem[]>([]);
+  const [gondericiNo, setGondericiNo] = useState('');
+  const [gondericiLoading, setGondericiLoading] = useState(false);
+
+  const isIthalat = operationType === 'İthalat';
 
   useEffect(() => {
     Promise.all([
@@ -66,15 +73,54 @@ export default function NewRequestDrawer({ open, onClose, onSave }: NewRequestDr
     setCutoffAt('');
     setSaving(false);
     setSelectedFiles([]);
+    setGondericiler([]);
+    setGondericiNo('');
+    setGondericiLoading(false);
   }, [open]);
+
+  useEffect(() => {
+    if (!isIthalat) {
+      setGondericiler([]);
+      setGondericiNo('');
+      setGondericiLoading(false);
+      return;
+    }
+    if (!selectedCustId) {
+      setGondericiler([]);
+      setGondericiNo('');
+      return;
+    }
+    let cancelled = false;
+    setGondericiLoading(true);
+    setGondericiNo('');
+    customersService
+      .getIthalatGondericiler(selectedCustId)
+      .then((data) => {
+        if (cancelled) return;
+        setGondericiler(data.items);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setGondericiler([]);
+      })
+      .finally(() => {
+        if (!cancelled) setGondericiLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isIthalat, selectedCustId]);
 
   const selectedCustomer = customers.find((c) => c.id === selectedCustId) ?? null;
   const assignedMt = allMtUsers.find((u) => u.id === selectedCustomer?.assignedMtUserId);
   const assignedMtMgr = allMtMgrUsers.find((u) => u.id === selectedCustomer?.assignedMtManagerUserId);
   const noMtAssigned = selectedCustId && selectedCustomer && !selectedCustomer.assignedMtUserId;
+  const selectedGonderici = gondericiler.find((g) => String(g.gondericiNo) === gondericiNo) ?? null;
+  const ithalatNeedsGonderici = isIthalat && (!selectedGonderici || gondericiler.length === 0);
+  const canSave = Boolean(selectedCustId) && !saving && !ithalatNeedsGonderici && !gondericiLoading;
 
   async function handleSave() {
-    if (!selectedCustomer) return;
+    if (!selectedCustomer || !canSave) return;
     setSaving(true);
     try {
       await onSave({
@@ -85,11 +131,25 @@ export default function NewRequestDrawer({ open, onClose, onSave }: NewRequestDr
         transportMode,
         assigneeName: assigneeName.trim() || assignedMt?.name || null,
         cutoffAt: cutoffAt ? new Date(cutoffAt).toISOString() : null,
+        gondericiNo: isIthalat ? selectedGonderici?.gondericiNo ?? null : null,
+        gondericiAdi: isIthalat ? selectedGonderici?.gondericiAdi ?? null : null,
         files: selectedFiles,
       });
     } finally {
       setSaving(false);
     }
+  }
+
+  let gondericiPlaceholder = '— Gönderici seç —';
+  let gondericiHint = 'Seçilen müşterinin gönderici listesinden gelir · Müşteriler › Göndericiler';
+  if (!selectedCustId) {
+    gondericiPlaceholder = '— Önce müşteri seçin —';
+    gondericiHint = 'Müşteri seçilince o müşterinin göndericileri listelenir.';
+  } else if (gondericiLoading) {
+    gondericiPlaceholder = '— Göndericiler yükleniyor —';
+  } else if (gondericiler.length === 0) {
+    gondericiPlaceholder = '— Bu müşteride gönderici tanımlı değil —';
+    gondericiHint = 'Müşteri ünvanı CSV ile eşleşmiyor veya gönderici yok · Müşteriler › Göndericiler';
   }
 
   return (
@@ -101,7 +161,7 @@ export default function NewRequestDrawer({ open, onClose, onSave }: NewRequestDr
       footer={
         <>
           <Button onClick={onClose}>Vazgeç</Button>
-          <Button variant="primary" onClick={handleSave} disabled={!selectedCustId || saving} writeCap="dosya_takip.edit">
+          <Button variant="primary" onClick={handleSave} disabled={!canSave} writeCap="dosya_takip.edit">
             {saving ? 'Kaydediliyor…' : 'Talebi Kaydet'}
           </Button>
         </>
@@ -138,6 +198,24 @@ export default function NewRequestDrawer({ open, onClose, onSave }: NewRequestDr
             ))}
           </Select>
         </Field>
+
+        {isIthalat && (
+          <Field label="Gönderici" htmlFor="nr-gonderici" required hint={gondericiHint}>
+            <Select
+              id="nr-gonderici"
+              value={gondericiNo}
+              onChange={(e) => setGondericiNo(e.target.value)}
+              disabled={!selectedCustId || gondericiLoading || gondericiler.length === 0}
+            >
+              <option value="">{gondericiPlaceholder}</option>
+              {gondericiler.map((g) => (
+                <option key={g.gondericiNo} value={String(g.gondericiNo)}>
+                  {g.label}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        )}
 
         <div className="grid grid-cols-2 gap-4">
           <Field label="MT" htmlFor="nr-mt">

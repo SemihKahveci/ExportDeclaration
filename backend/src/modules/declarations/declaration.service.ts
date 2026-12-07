@@ -113,6 +113,18 @@ export async function createDeclaration(
   }
 
   const opType = body?.operation?.operationType ?? "ihracat";
+  const opTypeKey = String(opType).trim().toLowerCase();
+  const isIthalat = opTypeKey === "ithalat" || opTypeKey === "import";
+  const rawGondericiNo = Number(body?.operation?.gondericiNo);
+  const gondericiNo = Number.isFinite(rawGondericiNo) && rawGondericiNo > 0 ? rawGondericiNo : null;
+  const gondericiAdi =
+    typeof body?.operation?.gondericiAdi === "string" && body.operation.gondericiAdi.trim()
+      ? body.operation.gondericiAdi.trim()
+      : null;
+  if (isIthalat && (gondericiNo == null || !gondericiAdi)) {
+    throw new HttpError(400, "İthalat talebi için gönderici seçilmelidir.");
+  }
+
   const ref = await generateOperationRef(companyId, opType);
   const now = new Date();
 
@@ -145,6 +157,8 @@ export async function createDeclaration(
     mailRecipient: "",
     mailSubject: "",
     mailBody: "",
+    gondericiNo: isIthalat ? gondericiNo : null,
+    gondericiAdi: isIthalat ? gondericiAdi : null,
     workflowHistory: []
   };
 

@@ -25,6 +25,7 @@ import {
   listDocumentRules,
   listDomains,
   listMails,
+  listIthalatGondericiler,
   listNotificationRules,
   updateAddress,
   updateCustomer,
@@ -32,7 +33,11 @@ import {
   updateDomain,
   updateMail,
   updateNotificationRule,
+  type IthalatGondericiItem,
+  type IthalatGondericiList,
 } from '../api/customerApi';
+
+export type { IthalatGondericiItem, IthalatGondericiList };
 // ─── Legacy Customer list (used by other screens) ─────────────────────────────
 
 function isMongoId(id: string): boolean {
@@ -118,6 +123,19 @@ export const customersService = {
     return createMail(customerId, data);
   },
   deleteMail: async (id: string) => deleteMail(id),
+
+  getIthalatGondericiler: async (customerId: string): Promise<IthalatGondericiList> => {
+    if (!customerId) {
+      return {
+        customerId: '',
+        customerName: '',
+        matchMode: 'name',
+        matched: false,
+        items: [],
+      };
+    }
+    return listIthalatGondericiler(customerId);
+  },
 
   getDocRules: async (customerId: string): Promise<DocumentRule[]> => {
     if (!customerId) return [];

@@ -32,6 +32,8 @@ export interface OperationMetaDto {
   holdPreviousStatus: string;
   holdNote: string;
   returnNotice: string;
+  gondericiNo: number | null;
+  gondericiAdi: string | null;
   workflowHistory: Array<{ action:string; fromStatus:string; toStatus:string; actorUserId:string; override:boolean; reason?:string; at:string }>;
 }
 
@@ -95,6 +97,8 @@ function toOperationDto(op?: OperationMetaDoc): OperationMetaDto | undefined {
     holdPreviousStatus: op.holdPreviousStatus ?? "",
     holdNote: op.holdNote ?? "",
     returnNotice: op.returnNotice ?? "",
+    gondericiNo: Number.isFinite(Number(op.gondericiNo)) ? Number(op.gondericiNo) : null,
+    gondericiAdi: op.gondericiAdi ?? null,
     workflowHistory: (op.workflowHistory ?? []).map((h) => ({
       action: h.action,
       fromStatus: h.fromStatus,

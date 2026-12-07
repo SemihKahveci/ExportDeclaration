@@ -34,6 +34,8 @@ export interface OperationMeta {
   holdPreviousStatus?: string;
   holdNote?: string;
   returnNotice?: string;
+  gondericiNo?: number | null;
+  gondericiAdi?: string | null;
   workflowHistory: Array<{ action:string; fromStatus:string; toStatus:string; actorUserId:string; override:boolean; reason?:string; at:string }>;
 }
 

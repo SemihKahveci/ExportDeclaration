@@ -191,6 +191,30 @@ export async function deleteNotificationRule(id: string): Promise<void> {
   );
 }
 
+export type IthalatGondericiItem = {
+  gondericiNo: number;
+  gondericiAdi: string;
+  musteriNo: number;
+  musteriAdi: string;
+  label: string;
+};
+
+export type IthalatGondericiList = {
+  customerId: string;
+  customerName: string;
+  matchMode: "name";
+  matched: boolean;
+  items: IthalatGondericiItem[];
+};
+
+export async function listIthalatGondericiler(
+  customerId: string
+): Promise<IthalatGondericiList> {
+  return apiGetJson<IthalatGondericiList>(
+    `/api/customers/${encodeURIComponent(customerId)}/ithalat-gondericiler`
+  );
+}
+
 export async function listDeclarationFieldRules(
   customerId: string
 ): Promise<DeclarationFieldRule[]> {

@@ -65,6 +65,8 @@ export const filesService = {
     transportMode?: string;
     assigneeName?: string | null;
     cutoffAt?: string | null;
+    gondericiNo?: number | null;
+    gondericiAdi?: string | null;
     files?: File[];
   }): Promise<CustomsFile> => {
     const { files = [], ...operationPayload } = payload;

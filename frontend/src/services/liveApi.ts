@@ -130,6 +130,8 @@ export async function apiCreateOperationFile(payload: {
   assigneeName?: string | null;
   cutoffAt?: string | null;
   lastActivity?: string;
+  gondericiNo?: number | null;
+  gondericiAdi?: string | null;
 }) {
   const opTypeMap: Record<string, string> = {
     İhracat: "ihracat",
@@ -155,6 +157,8 @@ export async function apiCreateOperationFile(payload: {
       cutoffAt: payload.cutoffAt,
       fileStatus: "yeni-talep",
       lastActivity: payload.lastActivity ?? "Yeni talep oluşturuldu",
+      gondericiNo: payload.gondericiNo ?? null,
+      gondericiAdi: payload.gondericiAdi ?? null,
     },
   });
   return toCustomsFile(row);
