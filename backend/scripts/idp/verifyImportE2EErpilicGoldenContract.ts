@@ -31,8 +31,8 @@ async function main(): Promise<void> {
   assert.equal(CASES.length, 2, "Erpilic golden corpus must freeze exactly two holdout PDFs");
   assert.equal(new Set(CASES.map((c) => c.id)).size, CASES.length);
   assert.equal(new Set(CASES.map((c) => c.pdf)).size, CASES.length);
-  assert.equal(IMPORT_EXTRACTION_SKILL_VERSION, "import-extraction-v1");
-  assert.equal(IMPORT_EXTRACTION_KNOWLEDGE_VERSION, "import-knowledge-v1");
+  assert.equal(IMPORT_EXTRACTION_SKILL_VERSION, "import-extraction-v2");
+  assert.equal(IMPORT_EXTRACTION_KNOWLEDGE_VERSION, "import-knowledge-v2");
 
   const measured: Array<{ id: string; sha256: string; pageCount: number }> = [];
 

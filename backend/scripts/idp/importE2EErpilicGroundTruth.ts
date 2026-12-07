@@ -42,8 +42,8 @@ export type ImportE2EErpilicCase = {
     atrGrossKg?: number;
     goodsLines: ImportE2EErpilicExpectedGoodsLine[];
   };
-  expectedSkillVersion: "import-extraction-v1";
-  expectedKnowledgeVersion: "import-knowledge-v1";
+  expectedSkillVersion: "import-extraction-v2";
+  expectedKnowledgeVersion: "import-knowledge-v2";
   /** Fields intentionally left empty / customer-mapped (not Vision GTİP). */
   expectedReviewFields: string[];
 };
@@ -73,8 +73,8 @@ export const IMPORT_E2E_ERPILIC_CASES: ImportE2EErpilicCase[] = [
         { productCode: "00250", descriptionContains: "Air Cylinder" },
       ],
     },
-    expectedSkillVersion: "import-extraction-v1",
-    expectedKnowledgeVersion: "import-knowledge-v1",
+    expectedSkillVersion: "import-extraction-v2",
+    expectedKnowledgeVersion: "import-knowledge-v2",
     expectedReviewFields: ["goodsLines[].hsCode"],
   },
   {
@@ -100,8 +100,8 @@ export const IMPORT_E2E_ERPILIC_CASES: ImportE2EErpilicCase[] = [
         { productCode: "00230", descriptionContains: "Cam insert" },
       ],
     },
-    expectedSkillVersion: "import-extraction-v1",
-    expectedKnowledgeVersion: "import-knowledge-v1",
+    expectedSkillVersion: "import-extraction-v2",
+    expectedKnowledgeVersion: "import-knowledge-v2",
     expectedReviewFields: ["goodsLines[].hsCode"],
   },
 ];

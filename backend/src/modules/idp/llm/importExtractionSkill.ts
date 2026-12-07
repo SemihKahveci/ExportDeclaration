@@ -4,7 +4,7 @@
  */
 import { IMPORT_EXTRACTION_VERIFIED_KNOWLEDGE } from "./importExtractionKnowledge.js";
 
-export const IMPORT_EXTRACTION_SKILL_VERSION = "import-extraction-v1" as const;
+export const IMPORT_EXTRACTION_SKILL_VERSION = "import-extraction-v2" as const;
 
 export const IMPORT_EXTRACTION_FIELDS = [
   "invoiceNumber", "invoiceDate", "seller", "sellerAddress", "sellerCountry",
@@ -13,7 +13,7 @@ export const IMPORT_EXTRACTION_FIELDS = [
   "destinationCountry", "tradeCountry",
   "packageType", "totalPackage", "grossKg", "netKg",
   "circulationDocumentNo", "previousDocumentNo", "originDocumentNo",
-  "goodsLines[].productCode", "goodsLines[].description", "goodsLines[].hsCode",
+  "goodsLines[].itemNo", "goodsLines[].productCode", "goodsLines[].description", "goodsLines[].hsCode",
   "goodsLines[].quantity", "goodsLines[].unit", "goodsLines[].unitPrice",
   "goodsLines[].lineTotal", "goodsLines[].origin"
 ] as const;
@@ -60,6 +60,7 @@ Shape:
   },
   "goodsLines": [
     {
+      "itemNo": null,
       "productCode": null,
       "description": null,
       "hsCode": null,
@@ -85,7 +86,7 @@ Rules:
 3. Parse numeric values with locale awareness; return JSON numbers for quantity, unitPrice, lineTotal, grossKg, netKg when supported.
 4. Normalize dates to YYYY-MM-DD, currencies to ISO-4217, countries/origins to ISO-3166-1 alpha-2 when unambiguous. If uncertain, null.
 5. Goods origin is explicit goods origin/menşe/ursprung only — never seller/buyer/destination/export country.
-6. Each goodsLines object is one commercial goods row from a commercial invoice table. description, quantity, unit, unitPrice and lineTotal must describe the same row. Material/article codes go to productCode; hsCode only when customs/HS/GTIP labelled.
+6. Each goodsLines object is one commercial goods row from a commercial invoice table. description, quantity, unit, unitPrice and lineTotal must describe the same row. Item/Pos/Line No → itemNo; Material/Article/Part/Catalog → productCode (never swap). hsCode only when customs/HS/GTIP labelled; if absent, null.
 7. On A.TR / movement-certificate pages, prefer shipment scalars (gross weight, package marks/counts, export/destination countries, invoice reference in remarks). Do not fabricate a dense goods table from free-text goods description unless a real table is visible.
 8. Multilingual labels are OK when the role is clear. Prefer role over language.
 9. If a value is ambiguous or unsupported, leave it null.

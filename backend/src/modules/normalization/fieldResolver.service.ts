@@ -52,6 +52,7 @@ function setPartyNested(
 
 const GOODS_LINE_FILL_KEYS = [
   "hsCode",
+  "itemNo",
   "productCode",
   "description",
   "quantity",
@@ -109,6 +110,7 @@ function normalizeGoodsLine(row: Record<string, unknown>, fallbackLineNo: number
   return {
     lineNo,
     hsCode: stringOrUndef(row.hsCode ?? row.HSCode),
+    itemNo: stringOrUndef(row.itemNo ?? row.ItemNo),
     productCode: stringOrUndef(row.productCode ?? row.ProductCode),
     description: stringOrUndef(row.description ?? row.Description),
     quantity: numberOrUndef(row.quantity ?? row.Quantity),

@@ -27,6 +27,7 @@ type NaturalFieldEvidence = {
 };
 
 type NaturalGoodsLine = {
+  itemNo?: unknown;
   productCode?: unknown;
   description?: unknown;
   hsCode?: unknown;
@@ -507,8 +508,10 @@ function hasValidHsShape(line: NaturalGoodsLine): boolean {
 
 function hasCatalogGoodsIdentity(line: NaturalGoodsLine): boolean {
   const product = naturalScalar(line.productCode);
+  const item = naturalScalar(line.itemNo);
   return hasHsGoodsIdentity(line)
-    || (typeof product === "string" && product.trim().length > 0);
+    || (typeof product === "string" && product.trim().length > 0)
+    || (typeof item === "string" && item.trim().length > 0);
 }
 
 function hasCommercialGoodsIdentity(line: NaturalGoodsLine): boolean {
@@ -1260,7 +1263,7 @@ export function adaptNaturalInvoiceResponse(
         if (key === "hsCode") return canonicalizeVisionHsCode(raw) ?? null;
         if (key === "origin") return canonicalizeVisionCountry(raw) ?? null;
         if (key === "unit") return sanitizeVisionUnit(raw) ?? null;
-        if (key === "productCode") {
+        if (key === "productCode" || key === "itemNo") {
           const hs = canonicalizeVisionHsCode(naturalScalar(line.hsCode));
           const product = raw;
           if (typeof product === "string" && typeof hs === "string" && product.trim() === hs.trim()) return null;

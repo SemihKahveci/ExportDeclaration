@@ -17,6 +17,7 @@ export const ITHALAT_UI_FIELD_TO_PATH: Record<string, string> = {
   "Navlun bedeli": "finance.freight",
   "Sigorta bedeli": "finance.insurance",
   "Fatura toplamı": "header.totalAmount",
+  "Eşya numarası": "goodsLines.itemNo",
   "Malzeme numarası": "goodsLines.productCode",
   Tanım: "goodsLines.description",
   Miktar: "goodsLines.quantity",

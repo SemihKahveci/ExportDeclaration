@@ -10,6 +10,8 @@ export interface Party {
 export interface GoodsLine {
   lineNo: number;
   hsCode?: string;
+  /** Invoice Item / Pos / Line No (ithalat); not the material/article code. */
+  itemNo?: string;
   productCode?: string;
   description?: string;
   quantity?: number;

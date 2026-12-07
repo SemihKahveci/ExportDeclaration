@@ -170,7 +170,7 @@ export function canonicalValidatedNativeGoodsRowCandidatesOf(data: Record<string
   if (validRows.size === 0) return { version: "1", fields: {} };
 
   const fields: Record<string, FieldCandidateEnvelope["fields"][string]> = {};
-  const rowField = /^goodsLines\.(\d+)\.(productCode|description|quantity|unit|unitPrice|lineTotal)$/;
+  const rowField = /^goodsLines\.(\d+)\.(itemNo|productCode|description|quantity|unit|unitPrice|lineTotal)$/;
   for (const [field, candidates] of Object.entries(source.fields)) {
     const match = field.match(rowField);
     if (!match || !validRows.has(Number(match[1]))) continue;

@@ -36,10 +36,17 @@ const priorities = buildIthalatPathPriorities([
     fallbackSource: "Çeki Listesi",
     status: "Aktif",
   },
+  {
+    fieldName: "Eşya numarası",
+    primarySource: "Fatura",
+    fallbackSource: "Manuel Giriş",
+    status: "Aktif",
+  },
 ]);
 
 assert.deepEqual(priorities["header.invoiceNo"], [DocumentType.ATR, DocumentType.INVOICE]);
 assert.deepEqual(priorities["parties.seller.name"], [DocumentType.INVOICE, DocumentType.ATR]);
+assert.deepEqual(priorities["goodsLines.itemNo"], [DocumentType.INVOICE]);
 
 const goodsPri = buildIthalatGoodsLinePriority(priorities);
 assert.ok(goodsPri?.includes(DocumentType.INVOICE));

@@ -36,16 +36,18 @@ const exportSkillSrc = readLlm("invoiceExtractionSkill.ts");
 const laneResolverSrc = readLlm("extractionSkillByLane.ts");
 const visionProviderSrc = readLlm("qwenVisionInvoiceProvider.ts");
 
-assert.equal(IMPORT_EXTRACTION_KNOWLEDGE_VERSION, "import-knowledge-v1");
-assert.equal(IMPORT_EXTRACTION_SKILL_VERSION, "import-extraction-v1");
+assert.equal(IMPORT_EXTRACTION_KNOWLEDGE_VERSION, "import-knowledge-v2");
+assert.equal(IMPORT_EXTRACTION_SKILL_VERSION, "import-extraction-v2");
 assert.ok(IMPORT_EXTRACTION_SYSTEM_PROMPT.includes(IMPORT_EXTRACTION_VERIFIED_KNOWLEDGE));
+assert.ok(IMPORT_EXTRACTION_FIELDS.includes("goodsLines[].itemNo"));
 assert.ok(IMPORT_EXTRACTION_FIELDS.includes("goodsLines[].productCode"));
 assert.ok(IMPORT_EXTRACTION_FIELDS.includes("circulationDocumentNo"));
 
 // Import-specific semantic anchors (no supplier ground truth).
 assert.ok(/A\.TR|movement certificate/i.test(IMPORT_EXTRACTION_VERIFIED_KNOWLEDGE));
 assert.ok(/material|article|catalog|part/i.test(IMPORT_EXTRACTION_VERIFIED_KNOWLEDGE));
-assert.ok(/not HS|not.*GTIP|hsCode only/i.test(IMPORT_EXTRACTION_VERIFIED_KNOWLEDGE));
+assert.ok(/Item.*itemNo|itemNo.*Item/i.test(IMPORT_EXTRACTION_VERIFIED_KNOWLEDGE));
+assert.ok(/not HS|not.*GTIP|hsCode only|leave hsCode null/i.test(IMPORT_EXTRACTION_VERIFIED_KNOWLEDGE));
 assert.ok(!/Mekar|Volta|Ningbo|Erpilic|Marel|EAR2026/i.test(IMPORT_EXTRACTION_VERIFIED_KNOWLEDGE));
 assert.ok(!/Mekar|Volta|Ningbo|Erpilic|Marel|EAR2026/i.test(IMPORT_EXTRACTION_SYSTEM_PROMPT));
 assert.ok(/import-lane only|import customs-document/i.test(IMPORT_EXTRACTION_SYSTEM_PROMPT));
