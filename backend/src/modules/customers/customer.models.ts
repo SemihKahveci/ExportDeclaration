@@ -5,6 +5,8 @@ export interface CustomerDoc extends mongoose.Document {
   name: string;
   initials: string;
   country: string;
+  /** İthalat CSV/Evrim Musteri_No — endpoint gelince aynı alan kullanılacak. */
+  evrimMusteriNo?: number | null;
   assignedMtUserId?: string;
   assignedMtManagerUserId?: string;
   summaryPlanMode: "general" | "custom";
@@ -27,6 +29,7 @@ const CustomerSchema = new Schema(
     name: { type: String, required: true, trim: true },
     initials: { type: String, required: true, trim: true },
     country: { type: String, default: "Türkiye", trim: true },
+    evrimMusteriNo: { type: Number, default: null, index: true },
     assignedMtUserId: { type: String, default: undefined },
     assignedMtManagerUserId: { type: String, default: undefined },
     summaryPlanMode: { type: String, enum: ["general", "custom"], default: "general" },
@@ -36,6 +39,10 @@ const CustomerSchema = new Schema(
 );
 
 CustomerSchema.index({ companyId: 1, name: 1 });
+CustomerSchema.index(
+  { companyId: 1, evrimMusteriNo: 1 },
+  { unique: true, partialFilterExpression: { evrimMusteriNo: { $type: "number" } } }
+);
 
 export const CustomerModel =
   mongoose.models.Customer ?? mongoose.model<CustomerDoc>("Customer", CustomerSchema);

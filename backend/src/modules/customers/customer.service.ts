@@ -35,7 +35,10 @@ import {
   type MailDomainDto,
   type NotificationRuleDto
 } from "./customer.mapper.js";
-import { listIthalatGondericiByMusteriAdi } from "../export-code-tables/ithalatMusteriGondericiTables.js";
+import {
+  listIthalatGondericiByMusteriAdi,
+  listIthalatGondericiByMusteriNo,
+} from "../export-code-tables/ithalatMusteriGondericiTables.js";
 
 export type IthalatGondericiDto = {
   gondericiNo: number;
@@ -48,7 +51,7 @@ export type IthalatGondericiDto = {
 export type IthalatGondericiListDto = {
   customerId: string;
   customerName: string;
-  matchMode: "name";
+  matchMode: "musteriNo" | "name";
   matched: boolean;
   items: IthalatGondericiDto[];
 };
@@ -150,16 +153,22 @@ export async function listIthalatGondericilerForCustomer(
 ): Promise<IthalatGondericiListDto> {
   const cid = requireCustomerId(customerId);
   const customer = await CustomerModel.findOne({ _id: cid, companyId })
-    .select({ name: 1 })
-    .lean<{ name?: string } | null>();
+    .select({ name: 1, evrimMusteriNo: 1 })
+    .lean<{ name?: string; evrimMusteriNo?: number | null } | null>();
   if (!customer) throw new HttpError(404, "Müşteri bulunamadı.");
 
   const customerName = String(customer.name ?? "").trim();
-  const rows = listIthalatGondericiByMusteriAdi(customerName);
+  const musteriNo = Number(customer.evrimMusteriNo);
+  const byNo =
+    Number.isFinite(musteriNo) && musteriNo > 0
+      ? listIthalatGondericiByMusteriNo(musteriNo)
+      : [];
+  const rows = byNo.length > 0 ? byNo : listIthalatGondericiByMusteriAdi(customerName);
+  const matchMode = byNo.length > 0 ? ("musteriNo" as const) : ("name" as const);
   return {
     customerId: cid,
     customerName,
-    matchMode: "name",
+    matchMode,
     matched: rows.length > 0,
     items: rows.map((row) => ({
       gondericiNo: row.gondericiNo,

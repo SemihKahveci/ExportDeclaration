@@ -203,7 +203,7 @@ export type IthalatGondericiItem = {
 export type IthalatGondericiList = {
   customerId: string;
   customerName: string;
-  matchMode: "name";
+  matchMode: "musteriNo" | "name";
   matched: boolean;
   items: IthalatGondericiItem[];
 };

@@ -15,6 +15,7 @@ export interface CustomerDto {
   initials: string;
   meta: string;
   country: string;
+  evrimMusteriNo?: number | null;
   assignedMtUserId?: string;
   assignedMtManagerUserId?: string;
 }
@@ -92,6 +93,10 @@ export function toCustomerDto(doc: CustomerDoc, addressCount = 0): CustomerDto {
     initials: doc.initials,
     meta: `${doc.country || "—"} · ${addressCount} adres`,
     country: doc.country || "Türkiye",
+    evrimMusteriNo:
+      doc.evrimMusteriNo != null && Number.isFinite(Number(doc.evrimMusteriNo))
+        ? Number(doc.evrimMusteriNo)
+        : null,
     assignedMtUserId: doc.assignedMtUserId || undefined,
     assignedMtManagerUserId: doc.assignedMtManagerUserId || undefined
   };

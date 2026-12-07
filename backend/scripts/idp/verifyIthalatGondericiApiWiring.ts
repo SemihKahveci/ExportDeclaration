@@ -29,7 +29,8 @@ async function main(): Promise<void> {
   assert.ok(/getIthalatGondericiler/.test(routes));
   assert.ok(/getIthalatGondericiler/.test(controller));
   assert.ok(/listIthalatGondericilerForCustomer/.test(service));
-  assert.ok(/matchMode:\s*"name"/.test(service));
+  assert.ok(/matchMode/.test(service));
+assert.ok(/musteriNo/.test(service));
 
   const adin = listIthalatGondericiByMusteriAdi("ADİN YAPIŞKANLI BANT VE AMBALAJ SAN VE TİC A.Ş");
   assert.ok(adin.length >= 20);
@@ -49,8 +50,8 @@ async function main(): Promise<void> {
     });
     try {
       const data = await listIthalatGondericilerForCustomer(companyId, String(created._id));
-      assert.equal(data.matchMode, "name");
-      assert.equal(data.matched, true);
+    assert.ok(data.matchMode === "name" || data.matchMode === "musteriNo");
+    assert.equal(data.matched, true);
       assert.ok(data.items.length >= 20);
       assert.ok(data.items.every((i) => i.label.includes("–")));
       live = {

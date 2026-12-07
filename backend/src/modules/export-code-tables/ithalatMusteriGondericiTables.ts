@@ -125,6 +125,31 @@ export function loadIthalatMusteriGondericiTables(forcePath?: string): IthalatMu
   return cached;
 }
 
+function sortGondericiRows(rows: IthalatMusteriGondericiRow[]): IthalatMusteriGondericiRow[] {
+  return [...rows].sort(
+    (a, b) => a.gondericiNo - b.gondericiNo || a.gondericiAdi.localeCompare(b.gondericiAdi, "tr")
+  );
+}
+
+/** CSV’deki benzersiz müşteriler (Musteri_No + Musteri_Adi). */
+export function listUniqueIthalatMusteriler(): Array<{ musteriNo: number; musteriAdi: string }> {
+  const tables = loadIthalatMusteriGondericiTables();
+  if (!tables) return [];
+  const out: Array<{ musteriNo: number; musteriAdi: string }> = [];
+  for (const [musteriNo, rows] of tables.byMusteriNo) {
+    const first = rows[0];
+    if (!first) continue;
+    out.push({ musteriNo, musteriAdi: first.musteriAdi });
+  }
+  return out.sort((a, b) => a.musteriAdi.localeCompare(b.musteriAdi, "tr"));
+}
+
+export function listIthalatGondericiByMusteriNo(musteriNo: number): IthalatMusteriGondericiRow[] {
+  const tables = loadIthalatMusteriGondericiTables();
+  if (!tables || !Number.isFinite(musteriNo)) return [];
+  return sortGondericiRows(tables.byMusteriNo.get(musteriNo) ?? []);
+}
+
 export function listIthalatGondericiByMusteriAdi(musteriAdi: string): IthalatMusteriGondericiRow[] {
   const tables = loadIthalatMusteriGondericiTables();
   if (!tables) return [];
@@ -132,9 +157,7 @@ export function listIthalatGondericiByMusteriAdi(musteriAdi: string): IthalatMus
   if (!key) return [];
 
   const exact = tables.byMusteriAdi.get(key);
-  if (exact?.length) {
-    return [...exact].sort((a, b) => a.gondericiNo - b.gondericiNo || a.gondericiAdi.localeCompare(b.gondericiAdi, "tr"));
-  }
+  if (exact?.length) return sortGondericiRows(exact);
 
   // Kısmi ünvan: CSV adı seçilen müşteri adını içeriyor veya tersi (min 8 karakter).
   if (key.length < 8) return [];
@@ -148,5 +171,5 @@ export function listIthalatGondericiByMusteriAdi(musteriAdi: string): IthalatMus
       fuzzy.push(row);
     }
   }
-  return fuzzy.sort((a, b) => a.gondericiNo - b.gondericiNo || a.gondericiAdi.localeCompare(b.gondericiAdi, "tr"));
+  return sortGondericiRows(fuzzy);
 }

@@ -1,4 +1,5 @@
 import { bootstrapSuperAdmin } from "./modules/auth/bootstrapSuperAdmin.js";
+import { syncIthalatMusterilerFromCsv } from "./modules/customers/ithalatMusteriGondericiSync.js";
 import { startNewRequestAdvanceJob } from "./modules/declarations/newRequestAdvance.service.js";
 import { startDocumentReminderJob } from "./modules/mail/documentReminderJob.service.js";
 import fs from "node:fs/promises";
@@ -18,6 +19,15 @@ async function main(): Promise<void> {
   await fs.mkdir(env.uploadDir, { recursive: true });
   await connectDb();
   await bootstrapSuperAdmin();
+  try {
+    const sync = await syncIthalatMusterilerFromCsv();
+    console.log(JSON.stringify({ event: "ithalat.musteri-gonderici.sync", ...sync }));
+  } catch (error) {
+    console.error(JSON.stringify({
+      event: "ithalat.musteri-gonderici.sync.failed",
+      error: error instanceof Error ? error.message : String(error),
+    }));
+  }
   startNewRequestAdvanceJob();
   startDocumentReminderJob();
 
