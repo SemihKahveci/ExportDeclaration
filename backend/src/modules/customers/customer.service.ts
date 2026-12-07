@@ -184,6 +184,7 @@ export async function deleteCustomer(
     CustomerDocumentRuleModel.deleteMany({ companyId, customerId: id }),
     CustomerNotificationRuleModel.deleteMany({ companyId, customerId: id }),
     DeclarationFieldRuleModel.deleteMany({ companyId, customerId: id }),
+    IthalatDeclarationFieldRuleModel.deleteMany({ companyId, customerId: id }),
     CustomsMasterDataModel.deleteMany({ companyId, customerId: id })
   ]);
 }
