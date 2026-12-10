@@ -52,7 +52,7 @@ if (runPhase === "2" || runPhase === "all" || runPhase === "1") {
   const { lines } = extract("TEST-9-liste.xml");
   assert.equal(lines.find((l) => l.lineNo === 2)?.manufacturerNo, 3212);
   assert.equal(lines.find((l) => l.lineNo === 5)?.manufacturerNo, 3212);
-  assert.equal(lines.find((l) => l.lineNo === 9)?.manufacturerType, "I");
+  assert.equal(lines.find((l) => l.lineNo === 9)?.manufacturerType, "T");
   // Satır 9 TR ama listede yok → firma no boş (gönderen/BARTEK çıkarımı yok)
   assert.equal(lines.find((l) => l.lineNo === 9)?.manufacturerNo, undefined);
   console.log("Madde 2 OK");
@@ -78,9 +78,9 @@ if (runPhase === "2" || runPhase === "all" || runPhase === "1") {
   ));
   assert.equal(r22[0]?.manufacturerType, "T");
   assert.equal(r22[0]?.manufacturerNo, SENDER);
-  assert.equal(r22[1]?.manufacturerType, "I");
+  assert.equal(r22[1]?.manufacturerType, "T");
   assert.equal(r22[1]?.manufacturerNo, 3212);
-  assert.equal(r22[2]?.manufacturerType, "I");
+  assert.equal(r22[2]?.manufacturerType, "T");
   assert.equal(r22[2]?.manufacturerNo, undefined);
 
   // 2.3 — genel ifade → tüm TR satırlar tip boş + gönderen; yabancı menşe T + gönderen değişmez
@@ -97,14 +97,14 @@ if (runPhase === "2" || runPhase === "all" || runPhase === "1") {
   ));
   assert.equal(r23s[0]?.manufacturerType, undefined);
   assert.equal(r23s[0]?.manufacturerNo, SENDER);
-  assert.equal(r23s[1]?.manufacturerType, "I");
+  assert.equal(r23s[1]?.manufacturerType, "T");
   assert.equal(r23s[1]?.manufacturerNo, 3212);
 
   // 2.3 — kalem notunda
   const r23l = run(base([], [{ lineNote: "Tarafımızca imal edilmiştir" }, {}]));
   assert.equal(r23l[0]?.manufacturerType, undefined);
   assert.equal(r23l[0]?.manufacturerNo, SENDER);
-  assert.equal(r23l[1]?.manufacturerType, "I");
+  assert.equal(r23l[1]?.manufacturerType, "T");
   assert.equal(r23l[1]?.manufacturerNo, undefined);
   console.log("Kural 2.2/2.3 OK");
 }

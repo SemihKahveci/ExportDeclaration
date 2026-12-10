@@ -314,12 +314,12 @@ export function extractSelfManufacturedLines(
 }
 
 /**
- * İmalatçı tipi: menşe TR → I, değilse T.
+ * İmalatçı tipi her zaman T ("I" tipi sistemde kullanılmaz); "tarafımızca imal" → tip boş.
  * İmalatçı ID:
- * - T → sender (yabancı menşe tedarikçi = gönderen)
- * - I → yalnız açıklama/note’ta yazılan VKN (satır listesi veya tek global VERGİ NO);
- *   note’ta yoksa çıkarım yok — firma no boş (UI: yalnız “I —”)
- * - TR + note’taki tedarikçi gönderenin kendisi → T + gönderen
+ * - Yabancı menşe → gönderen
+ * - TR → yalnız açıklama/note’ta yazılan VKN (satır listesi veya tek global VERGİ NO);
+ *   note’ta yoksa çıkarım yok — firma no boş (UI: yalnız “T —”)
+ * - TR + note’taki tedarikçi gönderenin kendisi → gönderen
  * - TR + "tarafımızca imal edilmiştir" → tip boş + gönderen
  *
  * Önemli: Bu kural **tek faturanın** invoiceNotes + kendi lineNo’su ile çalışır.
@@ -331,7 +331,7 @@ export function applyManufacturerRules(
     senderEvrimId?: number;
     lookupManufacturer?: VknManufacturerLookup;
   } = {}
-): Array<UblParsedGoodsLine & { manufacturerNo?: number; manufacturerType?: "I" | "T" }> {
+): Array<UblParsedGoodsLine & { manufacturerNo?: number; manufacturerType?: "T" }> {
   const withOrigin = applyNoteOriginRules(invoice).goodsLines;
   const notes = invoice.invoiceNotes.join(" | ");
   const upperNotes = softUpper(notes);
@@ -339,13 +339,13 @@ export function applyManufacturerRules(
   const selfManufactured = extractSelfManufacturedLines(notes);
   const senderTaxNo = invoice.seller?.taxNo?.replace(/\D/g, "") || undefined;
 
-  // Tek imalatçı VKN (PAG tarzı) — yalnız hiç satır ataması yoksa tip I satırlara
+  // Tek imalatçı VKN (PAG tarzı) — yalnız hiç satır ataması yoksa TR satırlara
   const globalTax = upperNotes.match(/VERG[İI]\s*NO\s*[:：]?\s*(\d{10,11})/)?.[1]
     ?? (rangeAssignments.size === 0 ? upperNotes.match(/\b(\d{10,11})\b/)?.[1] : undefined);
 
   return withOrigin.map((line) => {
-    const countryNo = mapEvrimCountryNo(line.origin);
-    let manufacturerType: "I" | "T" | undefined = countryNo === "052" ? "I" : "T";
+    const isTurkey = mapEvrimCountryNo(line.origin) === "052";
+    let manufacturerType: "T" | undefined = "T";
     let manufacturerNo: number | undefined;
 
     const lineText = softUpper(`${line.lineNote ?? ""} ${line.description ?? ""}`);
@@ -354,7 +354,7 @@ export function applyManufacturerRules(
       || (selfManufactured?.has(line.lineNo) ?? false)
       || SELF_MANUFACTURED_RE.test(lineText);
 
-    if (manufacturerType === "T") {
+    if (!isTurkey) {
       manufacturerNo = options.senderEvrimId;
     } else if (isSelfManufactured) {
       manufacturerType = undefined;
@@ -370,10 +370,7 @@ export function applyManufacturerRules(
       const suppliedBySender =
         (taxNo != null && senderTaxNo != null && taxNo === senderTaxNo)
         || (manufacturerNo != null && options.senderEvrimId != null && manufacturerNo === options.senderEvrimId);
-      if (suppliedBySender) {
-        manufacturerType = "T";
-        manufacturerNo = options.senderEvrimId ?? manufacturerNo;
-      }
+      if (suppliedBySender) manufacturerNo = options.senderEvrimId ?? manufacturerNo;
       // Note’ta yoksa boş bırak — gönderene fallback yok.
     }
 

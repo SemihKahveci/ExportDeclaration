@@ -27,7 +27,7 @@ export interface GoodsLine {
   packageType?: string;
   /** Evrim imalatçı kart no */
   manufacturerNo?: number;
-  /** I = TR menşe, T = yabancı menşe */
+  /** T; boş = tarafımızca imal. "I" artık üretilmez (eski kayıtlar çıktıda T). */
   manufacturerType?: "I" | "T" | string;
   /** Evrim Firma unvanı (okuma hydrate; UI flash olmasın) */
   manufacturerName?: string;

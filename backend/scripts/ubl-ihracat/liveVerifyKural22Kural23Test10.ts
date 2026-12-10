@@ -29,7 +29,7 @@ console.log({ sender, bartek, rows: lines.map((l) => [l.lineNo, l.origin, l.manu
 
 assert.equal(line(2)?.manufacturerType, "T");
 assert.equal(line(2)?.manufacturerNo, sender);
-assert.equal(line(5)?.manufacturerType, "I");
+assert.equal(line(5)?.manufacturerType, "T");
 assert.equal(line(5)?.manufacturerNo, bartek);
 assert.equal(line(9)?.manufacturerType, undefined);
 assert.equal(line(9)?.manufacturerNo, sender);

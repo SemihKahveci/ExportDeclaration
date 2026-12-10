@@ -74,7 +74,7 @@ async function main(): Promise<void> {
   console.log("normalized", summary);
   assert.equal(byNo(2)?.manufacturerType, "T");
   assert.equal(byNo(2)?.manufacturerNo, 3206);
-  assert.equal(byNo(5)?.manufacturerType, "I");
+  assert.equal(byNo(5)?.manufacturerType, "T");
   assert.equal(byNo(5)?.manufacturerNo, 3212);
   assert.ok(!byNo(9)?.manufacturerType, "satır 9 tip boş olmalı");
   assert.equal(byNo(9)?.manufacturerNo, 3206);
@@ -91,7 +91,7 @@ async function main(): Promise<void> {
     const row = (n: number) => ({ P: sheet[`P${n}`]?.v ?? "", T: sheet[`T${n}`]?.v ?? "" });
     console.log("excel", { r2: row(2), r5: row(5), r9: row(9) });
     assert.deepEqual(row(2), { P: 3206, T: "T" });
-    assert.deepEqual(row(5), { P: 3212, T: "I" });
+    assert.deepEqual(row(5), { P: 3212, T: "T" });
     assert.deepEqual(row(9), { P: 3206, T: "" });
   }
   console.log("liveE2EKural22Kural23Upload OK", created.operation?.ref);
