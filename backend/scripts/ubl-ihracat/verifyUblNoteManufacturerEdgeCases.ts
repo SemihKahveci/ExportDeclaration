@@ -58,6 +58,57 @@ if (runPhase === "2" || runPhase === "all" || runPhase === "1") {
   console.log("Madde 2 OK");
 }
 
+// --- Kural 2.2 / 2.3: tedarikçi = gönderen → T; "tarafımızca imal" → tip boş + gönderen ---
+if (runPhase === "2" || runPhase === "all" || runPhase === "1") {
+  const SENDER = 3206;
+  const senderLookup = (taxNo: string) => (taxNo === "9990001112" ? SENDER : lookup(taxNo));
+  const base = (notes: string[], lines: Array<Partial<UblParsedInvoice["goodsLines"][number]>>): UblParsedInvoice => ({
+    invoiceNotes: notes,
+    seller: { name: "GÖNDEREN A.Ş.", taxNo: "9990001112" },
+    goodsLines: lines.map((l, i) => ({ lineNo: i + 1, origin: "TÜRKİYE", ...l })),
+  });
+  const run = (inv: UblParsedInvoice) =>
+    applyManufacturerRules(inv, { senderEvrimId: SENDER, lookupManufacturer: senderLookup });
+
+  // 2.2 — satır listesi, tedarikçi VKN = gönderen VKN
+  const r22 = run(base(
+    ["1. SATIRDAKİ ÜRÜNLER GÖNDEREN A.Ş.'DEN TEDARİK EDİLMİŞTİR. VERGİ NO: 9990001112",
+     "2. SATIRDAKİ ÜRÜNLER BARTEK ELEKTRİK A.Ş.'DEN TEDARİK EDİLMİŞTİR. VERGİ NO: 1421422185"],
+    [{}, {}, {}],
+  ));
+  assert.equal(r22[0]?.manufacturerType, "T");
+  assert.equal(r22[0]?.manufacturerNo, SENDER);
+  assert.equal(r22[1]?.manufacturerType, "I");
+  assert.equal(r22[1]?.manufacturerNo, 3212);
+  assert.equal(r22[2]?.manufacturerType, "I");
+  assert.equal(r22[2]?.manufacturerNo, undefined);
+
+  // 2.3 — genel ifade → tüm TR satırlar tip boş + gönderen; yabancı menşe T + gönderen değişmez
+  const r23 = run(base(["ÜRÜNLER TARAFIMIZCA İMAL EDİLMİŞTİR."], [{}, { origin: "ALMANYA" }]));
+  assert.equal(r23[0]?.manufacturerType, undefined);
+  assert.equal(r23[0]?.manufacturerNo, SENDER);
+  assert.equal(r23[1]?.manufacturerType, "T");
+  assert.equal(r23[1]?.manufacturerNo, SENDER);
+
+  // 2.3 — satıra özel ifade; diğer satır tedarikçi kuralında kalır
+  const r23s = run(base(
+    ["1. SATIRDAKİ ÜRÜNLER FİRMAMIZCA ÜRETİLMİŞTİR. 2. SATIRDAKİ ÜRÜNLER BARTEK ELEKTRİK A.Ş.'DEN TEDARİK EDİLMİŞTİR. VERGİ NO: 1421422185"],
+    [{}, {}],
+  ));
+  assert.equal(r23s[0]?.manufacturerType, undefined);
+  assert.equal(r23s[0]?.manufacturerNo, SENDER);
+  assert.equal(r23s[1]?.manufacturerType, "I");
+  assert.equal(r23s[1]?.manufacturerNo, 3212);
+
+  // 2.3 — kalem notunda
+  const r23l = run(base([], [{ lineNote: "Tarafımızca imal edilmiştir" }, {}]));
+  assert.equal(r23l[0]?.manufacturerType, undefined);
+  assert.equal(r23l[0]?.manufacturerNo, SENDER);
+  assert.equal(r23l[1]?.manufacturerType, "I");
+  assert.equal(r23l[1]?.manufacturerNo, undefined);
+  console.log("Kural 2.2/2.3 OK");
+}
+
 // --- Madde 1: tek başına + birleşik yanlış yol vs korunan extract ---
 if (runPhase === "1" || runPhase === "all") {
   const alone = extract("TEST-7-eltas.xml");

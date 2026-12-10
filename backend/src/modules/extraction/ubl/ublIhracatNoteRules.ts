@@ -273,7 +273,7 @@ export function extractSatirManufacturerAssignments(
   // "2 VE 5. SATIRDAKİ ÜRÜNLER … VERGİ NO: 1421422185"
   // "1.2.3.4.5.SATIRDAKİ ... 1400384363" / "6.SATIRDAKİ ... VERGİ NO"
   const satirRe =
-    /(\d+(?:\s*(?:VE|,|\/|\.)\s*\d+)*)\s*\.?\s*SATIR(?:DAK[İI]|LAR(?:DA)?)([\s\S]{0,400}?)(?:VERG[İI]\s*NO\s*[:：]?\s*)?(\d{10,11})/gi;
+    /(\d+(?:\s*(?:VE|,|\/|\.)\s*\d+)*)\s*\.?\s*SATIR(?:DAK[İI]|LAR(?:DA)?)((?:(?!\d+\s*\.?\s*SATIR)[\s\S]){0,400}?)(?:VERG[İI]\s*NO\s*[:：]?\s*)?(\d{10,11})/gi;
   for (const m of upper.matchAll(satirRe)) {
     const nums = parseSatirNumberList(m[1]!);
     const taxNo = m[3]!;
@@ -291,12 +291,36 @@ export function extractSatirManufacturerAssignments(
   return rangeAssignments;
 }
 
+const SELF_MANUFACTURED_RE =
+  /(?:TARAFIMIZ(?:CA|DAN)|F[İI]RMAMIZ(?:CA|DAN)|[ŞS][İI]RKET[İI]M[İI]Z(?:CE|DEN))\s+(?:[İI]MAL|[ÜU]RET[İI]LM)/;
+
+/**
+ * "… tarafımızca imal edilmiştir" ifadesi. Satır listesi varsa yalnız o satırlar,
+ * yoksa tüm satırlar (`"ALL"`). Kalem notu/açıklaması da satırın kendisi için sayılır.
+ */
+export function extractSelfManufacturedLines(
+  notesText: string
+): Set<number> | "ALL" | undefined {
+  const upper = softUpper(notesText);
+  if (!SELF_MANUFACTURED_RE.test(upper)) return undefined;
+  const lines = new Set<number>();
+  const satirRe =
+    /(\d+(?:\s*(?:VE|,|\/|\.)\s*\d+)*)\s*\.?\s*SATIR(?:DAK[İI]|LAR(?:DA)?)([\s\S]{0,300}?)(?=\d+(?:\s*(?:VE|,|\/|\.)\s*\d+)*\s*\.?\s*SATIR|$)/g;
+  for (const m of upper.matchAll(satirRe)) {
+    if (!SELF_MANUFACTURED_RE.test(m[2] ?? "")) continue;
+    for (const n of parseSatirNumberList(m[1]!)) lines.add(n);
+  }
+  return lines.size > 0 ? lines : "ALL";
+}
+
 /**
  * İmalatçı tipi: menşe TR → I, değilse T.
  * İmalatçı ID:
  * - T → sender (yabancı menşe tedarikçi = gönderen)
  * - I → yalnız açıklama/note’ta yazılan VKN (satır listesi veya tek global VERGİ NO);
  *   note’ta yoksa çıkarım yok — firma no boş (UI: yalnız “I —”)
+ * - TR + note’taki tedarikçi gönderenin kendisi → T + gönderen
+ * - TR + "tarafımızca imal edilmiştir" → tip boş + gönderen
  *
  * Önemli: Bu kural **tek faturanın** invoiceNotes + kendi lineNo’su ile çalışır.
  * Çoklu XML birleştirilmiş not / global satır sırası ile yeniden koşulmamalı.
@@ -312,6 +336,8 @@ export function applyManufacturerRules(
   const notes = invoice.invoiceNotes.join(" | ");
   const upperNotes = softUpper(notes);
   const rangeAssignments = extractSatirManufacturerAssignments(notes);
+  const selfManufactured = extractSelfManufacturedLines(notes);
+  const senderTaxNo = invoice.seller?.taxNo?.replace(/\D/g, "") || undefined;
 
   // Tek imalatçı VKN (PAG tarzı) — yalnız hiç satır ataması yoksa tip I satırlara
   const globalTax = upperNotes.match(/VERG[İI]\s*NO\s*[:：]?\s*(\d{10,11})/)?.[1]
@@ -319,10 +345,19 @@ export function applyManufacturerRules(
 
   return withOrigin.map((line) => {
     const countryNo = mapEvrimCountryNo(line.origin);
-    const manufacturerType: "I" | "T" = countryNo === "052" ? "I" : "T";
+    let manufacturerType: "I" | "T" | undefined = countryNo === "052" ? "I" : "T";
     let manufacturerNo: number | undefined;
 
+    const lineText = softUpper(`${line.lineNote ?? ""} ${line.description ?? ""}`);
+    const isSelfManufactured =
+      selfManufactured === "ALL"
+      || (selfManufactured?.has(line.lineNo) ?? false)
+      || SELF_MANUFACTURED_RE.test(lineText);
+
     if (manufacturerType === "T") {
+      manufacturerNo = options.senderEvrimId;
+    } else if (isSelfManufactured) {
+      manufacturerType = undefined;
       manufacturerNo = options.senderEvrimId;
     } else {
       const assigned = rangeAssignments.get(line.lineNo);
@@ -332,13 +367,20 @@ export function applyManufacturerRules(
         const found = options.lookupManufacturer(taxNo, assigned?.name);
         if (found != null) manufacturerNo = found;
       }
+      const suppliedBySender =
+        (taxNo != null && senderTaxNo != null && taxNo === senderTaxNo)
+        || (manufacturerNo != null && options.senderEvrimId != null && manufacturerNo === options.senderEvrimId);
+      if (suppliedBySender) {
+        manufacturerType = "T";
+        manufacturerNo = options.senderEvrimId ?? manufacturerNo;
+      }
       // Note’ta yoksa boş bırak — gönderene fallback yok.
     }
 
     return {
       ...line,
       ...(manufacturerNo != null ? { manufacturerNo } : {}),
-      manufacturerType,
+      ...(manufacturerType ? { manufacturerType } : {}),
     };
   });
 }
