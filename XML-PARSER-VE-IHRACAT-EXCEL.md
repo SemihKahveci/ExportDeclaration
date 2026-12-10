@@ -80,6 +80,7 @@ Ayarlar › İhracat Excel Aktarımı  →  K (kap cinsi) + W (ambalaj) kolonlar
 | **UI bağ** | Kalemde `manufacturerNo` doğru ama yalnız kod görünür | Göndericiden farklı Evrim ID’ler için unvan `/api/evrim-lookup/gonderen` ile çözülür → `3216 – ASTOR…` | Yazım `IHR-2026-0010` (Madde 1 dosyası) |
 | **5** | Kural 2.2: tedarikçi gönderenin kendisi · Kural 2.3: "tarafımızca imal edilmiştir" | 2.2 → `T` + gönderen; 2.3 → tip boş + gönderen | `TEST-10-tedarik-imal.xml` → `liveVerifyKural22Kural23Test10.ts`, `liveE2EKural22Kural23Upload.ts` |
 | **6** | İmalatçı tipi `I` kaldırıldı | Hiçbir kalemde `I` üretilmez; tip her zaman `T` (2.3’te boş). Eski kayıtlardaki `I` çıktıda `T` | Aynı scriptler + `verifyDeclarationWorkbook.ts`; UI `IHR-2026-0016` / `0017` |
+| **7** | Kural 2.2’nin VKN’siz yazımları: "tarafımızca tedarik", "tedarikçiyiz", "TEDARİKÇİ: <gönderen unvanı>" | `T` + gönderen; satır belirtilmişse yalnız o satırlar | `vekmar-1/2/3-*.xml` → `liveE2EVekmarTedarikciUpload.ts` |
 
 #### Madde 2 — VE / satır listesi + uzun unvan (`0c2279a`)
 
@@ -197,6 +198,24 @@ XML’deki gerçek note (ör. `TOPLAM KAP:1`, `BANKA : …`, `#DOVIZ…`, `PEŞ�
 - Golden: hard 0; yumuşak fark 83 → 108, artış yalnız T kolonu (golden hâlâ `I` bekliyor). P kolonunda yeni fark yok.
 - Site yolu: `IHR-2026-0017` → satır 2 `T 3206`, satır 5 `T 3212`, satır 9 boş + `3206`. Eski `IHR-2026-0016` (DB’de satır 5 `I`) ekranda `T 3212 – BARTEK`.
 
+#### Madde 7 — Kural 2.2: VKN’siz "gönderen tedarikçi" yazımları
+
+**Kök neden:** Madde 5’teki 2.2 yalnız note’taki VKN üzerinden çalışıyordu (VKN = satıcı VKN’si → gönderen). Gönderenin tedarikçi olduğunu VKN vermeden söyleyen notlar yakalanmıyordu; menşe TR olduğu için firma boş kalıyordu (`T —`):
+- `1. SATIRDAKİ ÜRÜNLER TARAFIMIZCA TEDARİK EDİLMİŞTİR.` (vekmar-1: satır 1 gönderen olmalı, satır 2 `T —` doğru)
+- `ÜRÜNLERDE TEDARİKÇİYİZ.` (vekmar-2: tüm satırlar gönderen)
+- `TEDARİKÇİ: VEKMAR ELEKTRİK … A.Ş.` (vekmar-3: unvan = satıcı → gönderen)
+
+**Müdahale (`ublIhracatNoteRules.ts`, firmaya özel kod yok):**
+- `SELF_SUPPLIED_RE` — "tarafımızca/firmamızca/şirketimizce tedarik", "tedarikçiyiz/tedarikçisiyiz", "tedarik ediyoruz/ettik/etmekteyiz".
+- `extractSelfSuppliedLines` — yukarıdaki ifade **veya** note’taki tedarikçi unvanı (`TEDARİKÇİ(FİRMA): X`, `X'DEN/DAN TEDARİK`) satıcı unvanıyla eşleşirse.
+- `isSameCompanyName` — ASCII’ye indirir; A.Ş./LTD/ŞTİ/SAN/TİC/ÜRÜN/SATIR gibi gürültü kelimeleri ve rakamları atar; ilk kelime aynı **ve** ortak kelime / kısa unvan ≥ %60 ise aynı firma. Başka firma adı veya yalnız benzer ad → eşleşmez.
+- `linesMentioning` — kapsam note bazında: ifade `N. SATIRDAKİ …` parçasındaysa yalnız o satırlar, değilse tüm satırlar. `extractSelfManufacturedLines` (2.3) da aynı yardımcıyı kullanır.
+- Öncelik: 2.3 (tip boş + gönderen) → satır VKN ataması → VKN’siz gönderen tedarikçi → global VKN. Global ifade, aynı notta global VKN varken onu ezmez.
+
+**Doğrulama:**
+- Offline: `verifyUblNoteManufacturerEdgeCases.ts` — vekmar fixture’ları, başka firma unvanı, benzer ad, satır VKN + global "tedarikçiyiz", satıra özel "'DEN TEDARİK".
+- Site yolu: `liveE2EVekmarTedarikciUpload.ts` — üç yeni ihracat talebi + upload → `normalizedData` ve Excel T/P: `IHR-2026-0018` (vekmar-1) `[T 3206] [T —]`; `IHR-2026-0019` (vekmar-2) ve `IHR-2026-0020` (vekmar-3) tüm satırlar `T 3206`.
+
 ### 2.6 Doğrulama scriptleri
 
 **Nasıl verify edildi (2026-12-02):**
@@ -209,6 +228,7 @@ XML’deki gerçek note (ör. `TOPLAM KAP:1`, `BANKA : …`, `#DOVIZ…`, `PEŞ�
    - UI bağ: `0010` dosyasında kod-only → `id – unvan` (`6135b4e`).
    - Madde 5: `IHR-2026-0016` (TEST-10) — 2.2 gönderen, 2.3 tip boş + gönderen; Excel P/T aynı.
    - Madde 6: `IHR-2026-0017` (TEST-10) — hiç `I` yok; `0016`’daki eski `I` ekranda `T`.
+   - Madde 7: `IHR-2026-0018/0019/0020` (vekmar-1/2/3) — VKN’siz gönderen tedarikçi → `T 3206`; vekmar-1 satır 2 `T —`.
 3. **Dikkat:** Kod değişince `idp-worker` restart edilmezse eski extract kalır; upload sonrası yanlış sonuç görülebilir. Reprocess: `POST …/documents/:id/process` + normalize.
 
 ```powershell
@@ -218,7 +238,7 @@ npx tsx backend/scripts/evrim-excel/verifyUblNoteShipmentRules.ts
 # Encoding
 npx tsx backend/scripts/ubl-ihracat/verifyUblXmlTextEncoding.ts
 
-# Edge-case (Madde 1–3, 5–6 birlikte, offline assert)
+# Edge-case (Madde 1–3, 5–7 birlikte, offline assert)
 UBL_NOTE_PHASE=all npx tsx backend/scripts/ubl-ihracat/verifyUblNoteManufacturerEdgeCases.ts
 npx tsx backend/scripts/evrim-excel/verifyDeclarationWorkbook.ts
 
@@ -230,6 +250,7 @@ npx tsx backend/scripts/ubl-ihracat/liveVerifyKural22Kural23Test10.ts
 
 # Site yolu (Docker backend içinde; yeni IHR dosyası açar, silmez)
 npx tsx backend/scripts/ubl-ihracat/liveE2EKural22Kural23Upload.ts
+npx tsx backend/scripts/ubl-ihracat/liveE2EVekmarTedarikciUpload.ts
 ```
 Docker içinde: `docker compose -f compose.dev.yaml exec -T backend npx tsx …`
 
@@ -324,7 +345,7 @@ Canlı kontrol (özet):
 3. **Yazımda XML chip boş** → `invoiceSummary.ts` + `document.service` (listDocuments / document-summaries)
 4. **Fatura açıklaması uydurma / şablon** → `buildFaturaAciklamasi.ts` (ham `invoiceNotes` olmalı; Madde 4)
 5. **Kalemde imalatçı yalnız kod, unvan yok** → `ExportWritingPanel` `firmaAdByNo` + `/api/evrim-lookup/gonderen?q=<id>` (parse OK olabilir)
-5b. **İmalatçı tipi / firma yanlış** (`I` görüldü, 2.2/2.3 tutmadı) → `ublIhracatNoteRules.applyManufacturerRules` + `extractSelfManufacturedLines`; Excel `declarationWorkbook.lineManufacturerType/No`; UI `ExportWritingPanel` imalatçı hücresi (Madde 5–6)
+5b. **İmalatçı tipi / firma yanlış** (`I` görüldü, 2.2/2.3 tutmadı) → `ublIhracatNoteRules.applyManufacturerRules` + `extractSelfManufacturedLines` / `extractSelfSuppliedLines`; Excel `declarationWorkbook.lineManufacturerType/No`; UI `ExportWritingPanel` imalatçı hücresi (Madde 5–7)
 6. **Excel K/W yanlış veya boş** → önce Ayarlar kaydı; sonra `resolveKapAmbalajForExport` (gönderen no + taşıma normalize); sonra `declarationWorkbook.ts`
 7. **Kod değişti, Excel eski** → backend restart; XML extract eskiyse `idp-worker` restart + reprocess
 
