@@ -54,8 +54,8 @@ const fromFirma = buildFaturaAciklamasi({
   transport: {},
   packageInfo: { totalPackage: 28, grossKg: 4088.72, netKg: 3290.9 },
   goodsLines: [
-    { lineNo: 1, manufacturerType: 'I' },
-    { lineNo: 2, manufacturerType: 'I' },
+    { lineNo: 1, manufacturerType: 'T' },
+    { lineNo: 2, manufacturerType: 'T' },
   ],
   invoiceNotes: ['EXW MALLARIMIZ TÜRK MENŞEİLİDİR. TOPLAM KAP : 28 BRÜT KG : 4.088,72 NET KG : 3.290,9 BANKA : ZİRAAT'],
 });

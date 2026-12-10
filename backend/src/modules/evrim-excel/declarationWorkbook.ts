@@ -83,10 +83,6 @@ function originCode(line: GoodsLine, fallback?: string): string {
   return mapEvrimCountryNo(line.origin) ?? mapEvrimCountryNo(fallback) ?? (line.origin?.trim() || "");
 }
 
-function manufacturerTypeFor(originRaw: string | undefined): "I" | "T" {
-  return isTurkeyOrigin(originRaw) ? "I" : "T";
-}
-
 function linePackageType(line: GoodsLine, packageInfoType?: string): string {
   const raw = (line as GoodsLine & { packageType?: string }).packageType ?? packageInfoType ?? "";
   return raw ? mapEvrimPackageType(raw) : "";
@@ -107,19 +103,20 @@ function resolveSenderEvrimId(
 function lineManufacturerNo(line: GoodsLine, senderEvrimId?: number): number | "" {
   const explicit = (line as GoodsLine & { manufacturerNo?: number }).manufacturerNo;
   if (typeof explicit === "number" && Number.isFinite(explicit)) return explicit;
-  // TR (I): açıklamada yoksa boş — gönderen çıkarımı yok. T: gönderen.
-  if (lineManufacturerType(line) === "I") return "";
+  // TR: açıklamada yoksa boş — gönderen çıkarımı yok. Yabancı menşe: gönderen.
+  if (isTurkeyOrigin(line.origin)) return "";
   if (typeof senderEvrimId === "number" && Number.isFinite(senderEvrimId)) return senderEvrimId;
   return "";
 }
 
-function lineManufacturerType(line: GoodsLine): "I" | "T" | string {
+/** "I" tipi kullanılmaz (eski kayıtlardaki I → T). */
+function lineManufacturerType(line: GoodsLine): "T" | "" {
   const explicit = (line as GoodsLine & { manufacturerType?: string }).manufacturerType;
-  if (explicit === "I" || explicit === "T") return explicit;
-  // "Tarafımızca imal edilmiştir": tip boş + firma (gönderen); menşeden I türetme.
+  if (explicit === "I" || explicit === "T") return "T";
+  // "Tarafımızca imal edilmiştir": tip boş + firma (gönderen).
   const explicitNo = (line as GoodsLine & { manufacturerNo?: number }).manufacturerNo;
   if (typeof explicitNo === "number" && Number.isFinite(explicitNo)) return "";
-  return manufacturerTypeFor(line.origin);
+  return "T";
 }
 
 /** GTİP her zaman metin: General/sayı formatı baştaki 0’ı düşürmesin. */

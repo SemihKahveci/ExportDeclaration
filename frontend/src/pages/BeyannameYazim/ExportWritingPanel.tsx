@@ -80,11 +80,9 @@ function resolveKapValue(raw: string, options: Array<{ kod: string; label: strin
   return searchCodeOption(text, toSearchableKapOptions(options)) ?? '';
 }
 
-/** Menşe TR (052) → I, değilse T. Ayarlar’da tutulmaz; Excel P/T kolonuna böyle yazılır. */
-function imalatciTipiFromMense(menseRaw: string | undefined, options: Parameters<typeof resolveMenseUlkeNo>[1]): 'I' | 'T' | '' {
-  const ulkeNo = resolveMenseUlkeNo(menseRaw, options);
-  if (!ulkeNo) return '';
-  return ulkeNo === '052' ? 'I' : 'T';
+/** Menşe çözülünce tip T ("I" kullanılmaz). Ayarlar’da tutulmaz; Excel T kolonuna böyle yazılır. */
+function imalatciTipiFromMense(menseRaw: string | undefined, options: Parameters<typeof resolveMenseUlkeNo>[1]): 'T' | '' {
+  return resolveMenseUlkeNo(menseRaw, options) ? 'T' : '';
 }
 
 /** Sığmayan hücre metni — hover’da tam hali (WritingTab popup’ı). */
@@ -1091,9 +1089,11 @@ const ExportWritingKalemler = memo(function ExportWritingKalemler({
                       // Tek kaynak: kalem.imalatci (extract). UI’da gönderen uydurma yok.
                       const id = String(item.imalatci ?? '').trim();
                       // Tip yok + firma var → "tarafımızca imal" (tip boş); menşeden türetme yok.
+                      // "I" kullanılmaz; eski kayıtlardaki I → T.
                       const tip = (item.imalatciTipi === 'I' || item.imalatciTipi === 'T')
-                        ? item.imalatciTipi
+                        ? 'T'
                         : id ? '' : imalatciTipiFromMense(item.mense, codes.mense);
+                      const trMense = resolveMenseUlkeNo(item.mense, codes.mense) === '052';
                       const ad = id
                         ? (firmaAdByNo[id]
                           || (gonderenNo != null && id === String(gonderenNo) ? gonderenUnvan : ''))
@@ -1103,9 +1103,9 @@ const ExportWritingKalemler = memo(function ExportWritingKalemler({
                       }
                       const label = ad ? `${id} – ${ad}` : id;
                       return (
-                        <TipWrap text={label || (tip === 'I' ? 'I — açıklamada imalatçı yok' : String(tip ?? ''))} minLen={18}>
+                        <TipWrap text={label || (trMense ? 'T — açıklamada imalatçı yok' : String(tip ?? ''))} minLen={18}>
                           {tip ? (
-                            <span className={`ey-bdg ${tip === 'I' ? 'ey-b-ok' : 'ey-b-blue'}`}>{tip}</span>
+                            <span className="ey-bdg ey-b-blue">{tip}</span>
                           ) : null}
                           {' '}
                           {id
@@ -1114,7 +1114,7 @@ const ExportWritingKalemler = memo(function ExportWritingKalemler({
                           <span className="ey-kay">
                             {id
                               ? (tip ? 'kalem' : 'tarafımızca imal')
-                              : tip === 'I'
+                              : trMense
                                 ? 'TR · açıklamada yok'
                                 : tip === 'T'
                                   ? 'T · extract’te ID yok'
@@ -1155,7 +1155,7 @@ const ExportWritingKalemler = memo(function ExportWritingKalemler({
           <span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 3, background: 'var(--accent-tint)', verticalAlign: -1 }} /> Kullanıcı seçti / değiştirdi
         </span>
         <span>
-          <span className="ey-bdg ey-b-ok">I</span> imalatçı · <span className="ey-bdg ey-b-blue">T</span> tedarikçi
+          <span className="ey-bdg ey-b-blue">T</span> tedarikçi · tip boş: tarafımızca imal
         </span>
       </div>
     </section>

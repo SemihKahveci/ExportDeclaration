@@ -93,6 +93,10 @@ Ayarlar › İhracat Excel Aktarımı  →  K (kap cinsi) + W (ambalaj) kolonlar
 
 **Doğrulama:** satır 2/5 → BARTEK; satır 9 → `I`, `manufacturerNo` undefined (gönderen/BARTEK değil).
 
+#### "I" tipi kaldırıldı
+
+Sistem artık hiçbir kalemde `I` üretmez: imalatçı tipi her zaman `T`, "tarafımızca imal" satırlarında boş. Firma no mantığı aynı (TR → yalnız note’taki VKN, yoksa boş; yabancı → gönderen). Eski kayıtlarda kalan `I` Excel ve yazım ekranında `T` gösterilir. Aşağıdaki eski bölümlerde geçen `I` ifadeleri artık `T` olarak okunmalı.
+
 #### Kural 2.2 / 2.3 — Tedarikçi = gönderen, "tarafımızca imal"
 
 - **2.2:** Menşe TR + note’taki tedarikçi VKN’si gönderenin VKN’si (veya Evrim no’su gönderen) → `T` + gönderen (eskiden `I` + gönderen).

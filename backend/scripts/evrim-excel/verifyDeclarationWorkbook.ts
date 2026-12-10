@@ -95,6 +95,6 @@ const sheetPdf = XLSX.read(
   buildDeclarationWorkbook(pdfTr, buildExportDeclarationContract(pdfTr), { senderEvrimId: 3206 }).buffer,
   { type: "buffer" },
 ).Sheets.Sayfa1!;
-assert.equal(sheetPdf.T1?.v, "I");
+assert.equal(sheetPdf.T1?.v, "T");
 
 console.log("declaration workbook contract ok");
