@@ -93,6 +93,15 @@ Ayarlar › İhracat Excel Aktarımı  →  K (kap cinsi) + W (ambalaj) kolonlar
 
 **Doğrulama:** satır 2/5 → BARTEK; satır 9 → `I`, `manufacturerNo` undefined (gönderen/BARTEK değil).
 
+#### Kural 2.2 / 2.3 — Tedarikçi = gönderen, "tarafımızca imal"
+
+- **2.2:** Menşe TR + note’taki tedarikçi VKN’si gönderenin VKN’si (veya Evrim no’su gönderen) → `T` + gönderen (eskiden `I` + gönderen).
+- **2.3:** Menşe TR + "tarafımızca / firmamızca / şirketimizce imal (üretilmiştir)" → **tip boş** + gönderen. Satır listesi varsa yalnız o satırlar, yoksa tüm TR satırlar; kalem notu da sayılır.
+- Diğer durumlar aynı: başka TR tedarikçi → `I` + tedarikçi; note’ta yok → `I —`; yabancı menşe → `T` + gönderen.
+- Excel/UI: tip yok + imalatçı no var → tip hücresi boş (menşeden `I` türetilmez); ikisi de yoksa (PDF) menşeden `I`/`T`.
+
+**Doğrulama:** `TEST-10-tedarik-imal.xml` → `liveVerifyKural22Kural23Test10.ts`; HTTP upload + Excel → `liveE2EKural22Kural23Upload.ts` (satır 2 `T 3206`, satır 5 `I 3212`, satır 9 boş + `3206`).
+
 #### Madde 1 — Çoklu XML / belge-yerel imalatçı (`fa48390`)
 
 **Kök neden:** İmalatçı kuralı birleşik note + global satır sırası ile yeniden koşulursa, ikinci faturanın “1. SATIRDAKİ …” notu birinci faturanın kaydırılmış satırını ezebilir / VKN lookup extract sonrası kaybolurdu.
