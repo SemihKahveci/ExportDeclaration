@@ -294,23 +294,95 @@ export function extractSatirManufacturerAssignments(
 const SELF_MANUFACTURED_RE =
   /(?:TARAFIMIZ(?:CA|DAN)|F[İI]RMAMIZ(?:CA|DAN)|[ŞS][İI]RKET[İI]M[İI]Z(?:CE|DEN))\s+(?:[İI]MAL|[ÜU]RET[İI]LM)/;
 
+/** Birinci çoğul şahısla gönderenin kendisinin tedarikçi olduğu: "tarafımızca tedarik", "tedarikçiyiz"… */
+const SELF_SUPPLIED_RE =
+  /(?:TARAFIMIZ(?:CA|DAN)|F[İI]RMAMIZ(?:CA|DAN)|[ŞS][İI]RKET[İI]M[İI]Z(?:CE|DEN))\s+TEDAR[İI]K|TEDAR[İI]K[ÇC][İI](?:S[İI])?Y[İI]Z|TEDAR[İI]K\s+ET(?:MEKTEY[İI]Z|T[İI]K|[İI]YORUZ)/;
+
+const SATIR_SEGMENT_RE =
+  /(\d+(?:\s*(?:VE|,|\/|\.)\s*\d+)*)\s*\.?\s*SATIR(?:DAK[İI]|LAR(?:DA)?)([\s\S]{0,300}?)(?=\d+(?:\s*(?:VE|,|\/|\.)\s*\d+)*\s*\.?\s*SATIR|$)/g;
+
+/**
+ * Notlarda ifadesi geçen satırlar. Not bazında: ifade bir "N. SATIRDAKİ" parçasındaysa
+ * yalnız o satırlar; satır belirtmeyen notta geçiyorsa tüm satırlar (`"ALL"`).
+ */
+function linesMentioning(
+  notes: string | string[],
+  matches: (upperText: string) => boolean
+): Set<number> | "ALL" | undefined {
+  const lines = new Set<number>();
+  let all = false;
+  for (const note of Array.isArray(notes) ? notes : [notes]) {
+    const upper = softUpper(note);
+    if (!matches(upper)) continue;
+    let scoped = false;
+    for (const m of upper.matchAll(SATIR_SEGMENT_RE)) {
+      if (!matches(m[2] ?? "")) continue;
+      scoped = true;
+      for (const n of parseSatirNumberList(m[1]!)) lines.add(n);
+    }
+    if (!scoped) all = true;
+  }
+  if (all) return "ALL";
+  return lines.size > 0 ? lines : undefined;
+}
+
 /**
  * "… tarafımızca imal edilmiştir" ifadesi. Satır listesi varsa yalnız o satırlar,
  * yoksa tüm satırlar (`"ALL"`). Kalem notu/açıklaması da satırın kendisi için sayılır.
  */
 export function extractSelfManufacturedLines(
-  notesText: string
+  notes: string | string[]
 ): Set<number> | "ALL" | undefined {
-  const upper = softUpper(notesText);
-  if (!SELF_MANUFACTURED_RE.test(upper)) return undefined;
-  const lines = new Set<number>();
-  const satirRe =
-    /(\d+(?:\s*(?:VE|,|\/|\.)\s*\d+)*)\s*\.?\s*SATIR(?:DAK[İI]|LAR(?:DA)?)([\s\S]{0,300}?)(?=\d+(?:\s*(?:VE|,|\/|\.)\s*\d+)*\s*\.?\s*SATIR|$)/g;
-  for (const m of upper.matchAll(satirRe)) {
-    if (!SELF_MANUFACTURED_RE.test(m[2] ?? "")) continue;
-    for (const n of parseSatirNumberList(m[1]!)) lines.add(n);
+  return linesMentioning(notes, (text) => SELF_MANUFACTURED_RE.test(text));
+}
+
+const COMPANY_NOISE_WORDS = new Set([
+  "A", "S", "AS", "ANONIM", "SIRKETI", "SIRKET", "LTD", "LIMITED", "STI", "SAN", "SANAYI", "SANAYII",
+  "TIC", "TICARET", "VE", "INC", "CO", "CORP", "GMBH", "LLC", "URUN", "URUNLER", "URUNLERI",
+  "SATIR", "SATIRDAKI", "SATIRLAR", "SATIRLARDA", "SATIRLARDAKI",
+]);
+
+function companyTokens(name: string): string[] {
+  return softUpper(name)
+    .replace(/İ/g, "I").replace(/Ş/g, "S").replace(/Ğ/g, "G").replace(/Ü/g, "U").replace(/Ö/g, "O").replace(/Ç/g, "C")
+    .replace(/[^A-Z0-9]+/g, " ")
+    .split(" ")
+    .filter((t) => t.length > 0 && !/^\d+$/.test(t) && !COMPANY_NOISE_WORDS.has(t));
+}
+
+/** Aynı firma: ilk ayırt edici kelime aynı ve kelimelerin çoğu örtüşüyor. */
+export function isSameCompanyName(a: string | undefined, b: string | undefined): boolean {
+  const ta = companyTokens(a ?? "");
+  const tb = companyTokens(b ?? "");
+  if (ta.length === 0 || tb.length === 0 || ta[0] !== tb[0]) return false;
+  const setB = new Set(tb);
+  const overlap = ta.filter((t) => setB.has(t)).length;
+  return overlap / Math.min(ta.length, tb.length) >= 0.6;
+}
+
+/** Nottaki tedarikçi unvanları: "TEDARİKÇİ: X" / "X'DEN TEDARİK EDİLMİŞTİR". */
+function supplierNamesIn(upperText: string): string[] {
+  const names: string[] = [];
+  for (const m of upperText.matchAll(/TEDAR[İI]K[ÇC][İI](?:\s+F[İI]RMA(?:SI)?)?\s*[:：]\s*([^|\n]{2,160}?)(?=\s*(?:VERG[İI]|VKN|\||\n|$))/g)) {
+    names.push(m[1]!);
   }
-  return lines.size > 0 ? lines : "ALL";
+  for (const m of upperText.matchAll(/([^|\n:：]{2,160}?)\s*['’`]?\s*(?:DEN|DAN|TEN|TAN)\s+TEDAR[İI]K/g)) {
+    names.push(m[1]!);
+  }
+  return names;
+}
+
+/**
+ * Kural 2.2: gönderenin kendisinin tedarikçi olduğu satırlar (VKN yazmadan).
+ * "tarafımızca tedarik edilmiştir", "ürünlerde tedarikçiyiz", "TEDARİKÇİ: <satıcı unvanı>".
+ */
+export function extractSelfSuppliedLines(
+  notes: string | string[],
+  sellerName: string | undefined
+): Set<number> | "ALL" | undefined {
+  return linesMentioning(notes, (text) =>
+    SELF_SUPPLIED_RE.test(text)
+    || (sellerName != null && supplierNamesIn(text).some((name) => isSameCompanyName(name, sellerName))));
 }
 
 /**
@@ -336,7 +408,8 @@ export function applyManufacturerRules(
   const notes = invoice.invoiceNotes.join(" | ");
   const upperNotes = softUpper(notes);
   const rangeAssignments = extractSatirManufacturerAssignments(notes);
-  const selfManufactured = extractSelfManufacturedLines(notes);
+  const selfManufactured = extractSelfManufacturedLines(invoice.invoiceNotes);
+  const selfSupplied = extractSelfSuppliedLines(invoice.invoiceNotes, invoice.seller?.name);
   const senderTaxNo = invoice.seller?.taxNo?.replace(/\D/g, "") || undefined;
 
   // Tek imalatçı VKN (PAG tarzı) — yalnız hiç satır ataması yoksa TR satırlara
@@ -358,6 +431,13 @@ export function applyManufacturerRules(
       manufacturerNo = options.senderEvrimId;
     } else if (isSelfManufactured) {
       manufacturerType = undefined;
+      manufacturerNo = options.senderEvrimId;
+    } else if (
+      !rangeAssignments.has(line.lineNo)
+      && selfSupplied !== undefined
+      && (selfSupplied !== "ALL" ? selfSupplied.has(line.lineNo) : !(rangeAssignments.size === 0 && globalTax))
+    ) {
+      // Kural 2.2 (VKN yazmadan): gönderen tedarikçi. Satıra özel VKN / tek global VKN önceliklidir.
       manufacturerNo = options.senderEvrimId;
     } else {
       const assigned = rangeAssignments.get(line.lineNo);

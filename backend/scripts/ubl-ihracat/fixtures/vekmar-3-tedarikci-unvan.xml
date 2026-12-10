@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
+  xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2"
+  xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
+  <cbc:ProfileID>IHRACAT</cbc:ProfileID>
+  <cbc:ID>VKM2026000000913</cbc:ID>
+  <cbc:IssueDate>2026-12-10</cbc:IssueDate>
+  <cbc:DocumentCurrencyCode>USD</cbc:DocumentCurrencyCode>
+  <cbc:Note>TEDARİKÇİ: VEKMAR ELEKTRİK SİSTEMLERİ YATIRIM VE TİCARET A.Ş.</cbc:Note>
+  <cac:AccountingSupplierParty>
+    <cac:Party>
+      <cac:PartyIdentification>
+        <cbc:ID schemeID="VKN">9240241537</cbc:ID>
+      </cac:PartyIdentification>
+      <cac:PartyName>
+        <cbc:Name>VEKMAR ELEKTRİK SİSTEMLERİ YATIRIM VE TİCARET A.Ş.</cbc:Name>
+      </cac:PartyName>
+      <cac:PostalAddress>
+        <cbc:CityName>İstanbul</cbc:CityName>
+        <cac:Country>
+          <cbc:IdentificationCode>TR</cbc:IdentificationCode>
+        </cac:Country>
+      </cac:PostalAddress>
+    </cac:Party>
+  </cac:AccountingSupplierParty>
+  <cac:BuyerCustomerParty>
+    <cac:Party>
+      <cac:PartyName>
+        <cbc:Name>BUYER LTD</cbc:Name>
+      </cac:PartyName>
+      <cac:PostalAddress>
+        <cbc:CityName>Sofia</cbc:CityName>
+        <cac:Country>
+          <cbc:IdentificationCode>BG</cbc:IdentificationCode>
+        </cac:Country>
+      </cac:PostalAddress>
+    </cac:Party>
+  </cac:BuyerCustomerParty>
+  <cac:Delivery>
+    <cac:Shipment>
+      <cac:ShipmentStage>
+        <cbc:TransportModeCode>3</cbc:TransportModeCode>
+      </cac:ShipmentStage>
+    </cac:Shipment>
+  </cac:Delivery>
+  <cac:LegalMonetaryTotal>
+    <cbc:PayableAmount currencyID="USD">1500.00</cbc:PayableAmount>
+  </cac:LegalMonetaryTotal>
+  <cac:InvoiceLine>
+    <cbc:ID>1</cbc:ID>
+    <cbc:InvoicedQuantity unitCode="C62">100</cbc:InvoicedQuantity>
+    <cbc:LineExtensionAmount currencyID="USD">1000.00</cbc:LineExtensionAmount>
+    <cac:Delivery>
+      <cac:DeliveryTerms>
+        <cbc:ID>FOB</cbc:ID>
+      </cac:DeliveryTerms>
+    </cac:Delivery>
+    <cac:Price>
+      <cbc:PriceAmount currencyID="USD">10.00</cbc:PriceAmount>
+    </cac:Price>
+    <cac:Item>
+      <cbc:Description>Elektrik panosu 1</cbc:Description>
+      <cbc:Name>SKU-001</cbc:Name>
+    </cac:Item>
+    <cac:GoodsItem>
+      <cbc:RequiredCustomsID>853710910001</cbc:RequiredCustomsID>
+    </cac:GoodsItem>
+    <cac:OriginCountry>
+      <cbc:IdentificationCode>TR</cbc:IdentificationCode>
+    </cac:OriginCountry>
+    <cac:ActualPackage>
+      <cbc:PackagingTypeCode>CT</cbc:PackagingTypeCode>
+    </cac:ActualPackage>
+  </cac:InvoiceLine>
+  <cac:InvoiceLine>
+    <cbc:ID>2</cbc:ID>
+    <cbc:InvoicedQuantity unitCode="C62">50</cbc:InvoicedQuantity>
+    <cbc:LineExtensionAmount currencyID="USD">500.00</cbc:LineExtensionAmount>
+    <cac:Delivery>
+      <cac:DeliveryTerms>
+        <cbc:ID>FOB</cbc:ID>
+      </cac:DeliveryTerms>
+    </cac:Delivery>
+    <cac:Price>
+      <cbc:PriceAmount currencyID="USD">10.00</cbc:PriceAmount>
+    </cac:Price>
+    <cac:Item>
+      <cbc:Description>Elektrik panosu 2</cbc:Description>
+      <cbc:Name>SKU-002</cbc:Name>
+    </cac:Item>
+    <cac:GoodsItem>
+      <cbc:RequiredCustomsID>853710910002</cbc:RequiredCustomsID>
+    </cac:GoodsItem>
+    <cac:OriginCountry>
+      <cbc:IdentificationCode>TR</cbc:IdentificationCode>
+    </cac:OriginCountry>
+    <cac:ActualPackage>
+      <cbc:PackagingTypeCode>CT</cbc:PackagingTypeCode>
+    </cac:ActualPackage>
+  </cac:InvoiceLine>
+</Invoice>

@@ -106,6 +106,33 @@ if (runPhase === "2" || runPhase === "all" || runPhase === "1") {
   assert.equal(r23l[0]?.manufacturerNo, SENDER);
   assert.equal(r23l[1]?.manufacturerType, "T");
   assert.equal(r23l[1]?.manufacturerNo, undefined);
+  // 2.2 — VKN yazmadan gönderen tedarikçi (vekmar-1/2/3 fixture’ları)
+  const vk = (name: string) => {
+    const parsed = parseUblIhracatInvoiceXml(load(name));
+    return applyManufacturerRules(parsed, { senderEvrimId: SENDER, lookupManufacturer: lookup })
+      .map((l) => [l.manufacturerType ?? "", l.manufacturerNo ?? ""]);
+  };
+  assert.deepEqual(vk("vekmar-1-tarafimizca-tedarik.xml"), [["T", SENDER], ["T", ""]]);
+  assert.deepEqual(vk("vekmar-2-urunlerde-tedarikciyiz.xml"), [["T", SENDER], ["T", SENDER]]);
+  assert.deepEqual(vk("vekmar-3-tedarikci-unvan.xml"), [["T", SENDER], ["T", SENDER]]);
+
+  // Başka firma tedarikçi (VKN yok) → gönderen yazılmaz
+  const other = run(base(["TEDARİKÇİ: BARTEK ELEKTRİK SİSTEMLERİ A.Ş."], [{}]));
+  assert.equal(other[0]?.manufacturerNo, undefined);
+  // Benzer ama farklı unvan → gönderen değil
+  const similar = run(base(["TEDARİKÇİ: GÖNDERENLER PLASTİK A.Ş."], [{}]));
+  assert.equal(similar[0]?.manufacturerNo, undefined);
+  // Satıra özel VKN, genel "tedarikçiyiz"den önceliklidir
+  const mixed = run(base(
+    ["2. SATIRDAKİ ÜRÜNLER BARTEK ELEKTRİK A.Ş.'DEN TEDARİK EDİLMİŞTİR. VERGİ NO: 1421422185", "ÜRÜNLERDE TEDARİKÇİYİZ."],
+    [{}, {}],
+  ));
+  assert.equal(mixed[0]?.manufacturerNo, SENDER);
+  assert.equal(mixed[1]?.manufacturerNo, 3212);
+  // "… 'DEN TEDARİK" + satıcı unvanı, satıra özel
+  const byName = run(base(["1. SATIRDAKİ ÜRÜNLER GÖNDEREN A.Ş.'DEN TEDARİK EDİLMİŞTİR."], [{}, {}]));
+  assert.equal(byName[0]?.manufacturerNo, SENDER);
+  assert.equal(byName[1]?.manufacturerNo, undefined);
   console.log("Kural 2.2/2.3 OK");
 }
 
