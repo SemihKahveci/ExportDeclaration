@@ -74,4 +74,27 @@ const sheetAyar = XLSX.read(withAyar.buffer, { type: "buffer" }).Sheets.Sayfa1!;
 assert.equal(sheetAyar.K1?.v, "BX");
 assert.equal(sheetAyar.W1?.v, "ADDR");
 
+// "Tarafımızca imal": tip yok + firma var → T boş, P gönderen (menşe TR'den I türetilmez)
+const selfMade: NormalizedDeclaration = {
+  ...normalized,
+  goodsLines: [{ ...normalized.goodsLines![0]!, origin: "TÜRKİYE", manufacturerType: undefined, manufacturerNo: 3206 }],
+};
+const sheetSelf = XLSX.read(
+  buildDeclarationWorkbook(selfMade, buildExportDeclarationContract(selfMade), { senderEvrimId: 3206 }).buffer,
+  { type: "buffer" },
+).Sheets.Sayfa1!;
+assert.equal(String(sheetSelf.T1?.v ?? ""), "");
+assert.equal(sheetSelf.P1?.v, 3206);
+
+// Tip ve firma yok (PDF) → menşeden I/T aynen
+const pdfTr: NormalizedDeclaration = {
+  ...normalized,
+  goodsLines: [{ ...normalized.goodsLines![0]!, origin: "TÜRKİYE", manufacturerType: undefined, manufacturerNo: undefined }],
+};
+const sheetPdf = XLSX.read(
+  buildDeclarationWorkbook(pdfTr, buildExportDeclarationContract(pdfTr), { senderEvrimId: 3206 }).buffer,
+  { type: "buffer" },
+).Sheets.Sayfa1!;
+assert.equal(sheetPdf.T1?.v, "I");
+
 console.log("declaration workbook contract ok");

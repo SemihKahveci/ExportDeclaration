@@ -1088,11 +1088,12 @@ const ExportWritingKalemler = memo(function ExportWritingKalemler({
                   </td>
                   <td>
                     {(() => {
-                      const tip = (item.imalatciTipi === 'I' || item.imalatciTipi === 'T')
-                        ? item.imalatciTipi
-                        : imalatciTipiFromMense(item.mense, codes.mense);
                       // Tek kaynak: kalem.imalatci (extract). UI’da gönderen uydurma yok.
                       const id = String(item.imalatci ?? '').trim();
+                      // Tip yok + firma var → "tarafımızca imal" (tip boş); menşeden türetme yok.
+                      const tip = (item.imalatciTipi === 'I' || item.imalatciTipi === 'T')
+                        ? item.imalatciTipi
+                        : id ? '' : imalatciTipiFromMense(item.mense, codes.mense);
                       const ad = id
                         ? (firmaAdByNo[id]
                           || (gonderenNo != null && id === String(gonderenNo) ? gonderenUnvan : ''))
@@ -1112,7 +1113,7 @@ const ExportWritingKalemler = memo(function ExportWritingKalemler({
                             : <span style={{ color: 'var(--muted)' }}>—</span>}
                           <span className="ey-kay">
                             {id
-                              ? 'kalem'
+                              ? (tip ? 'kalem' : 'tarafımızca imal')
                               : tip === 'I'
                                 ? 'TR · açıklamada yok'
                                 : tip === 'T'

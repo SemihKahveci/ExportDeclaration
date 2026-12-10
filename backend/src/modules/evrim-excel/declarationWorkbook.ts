@@ -116,6 +116,9 @@ function lineManufacturerNo(line: GoodsLine, senderEvrimId?: number): number | "
 function lineManufacturerType(line: GoodsLine): "I" | "T" | string {
   const explicit = (line as GoodsLine & { manufacturerType?: string }).manufacturerType;
   if (explicit === "I" || explicit === "T") return explicit;
+  // "Tarafımızca imal edilmiştir": tip boş + firma (gönderen); menşeden I türetme.
+  const explicitNo = (line as GoodsLine & { manufacturerNo?: number }).manufacturerNo;
+  if (typeof explicitNo === "number" && Number.isFinite(explicitNo)) return "";
   return manufacturerTypeFor(line.origin);
 }
 
