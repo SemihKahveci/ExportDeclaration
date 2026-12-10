@@ -456,7 +456,10 @@ function isCleanCommercialQuantity(value: number): boolean {
 
 function isPackagingUnit(unit: unknown): boolean {
   if (typeof unit !== "string" || !unit.trim()) return false;
-  return /\b(?:koli|kol[iı]|package|packages|box|boxes|carton|cartons|pallet|palet|ctn|pkg)\b/i.test(unit);
+  const trimmed = unit.trim();
+  // HANDL.U / HU = handling-unit packaging codes on commercial invoices (Marel-class).
+  if (/^handl\.?\s*u$/i.test(trimmed) || /^(?:hu|handling\s*unit)$/i.test(trimmed)) return true;
+  return /\b(?:koli|kol[iı]|package|packages|box|boxes|carton|cartons|pallet|palet|ctn|pkg)\b/i.test(trimmed);
 }
 
 /** Fold invoice Latin text for regex matching (Turkish ı/İ + combining marks). */
@@ -561,6 +564,16 @@ export function isNonCommercialGoodsLine(line: NaturalGoodsLine): boolean {
   ) {
     return true;
   }
+  // "Total packaging" tables often emit description=Box + HANDL.U without Item/Material.
+  // Even when a package number leaks into productCode/itemNo, it is not a goods row.
+  if (
+    description
+    && /^(?:box|boxes|carton|cartons|pallet|palet|package|koli)$/i.test(description)
+    && isPackagingUnit(line.unit)
+    && lineNumeric(line, "unitPrice") == null
+  ) {
+    return true;
+  }
   return false;
 }
 
@@ -591,6 +604,7 @@ const COUNTRY_NAME_TO_ISO2: Record<string, string> = {
   FINLAND: "FI", FINLANDIYA: "FI", FI: "FI",
   SWITZERLAND: "CH", ISVICRE: "CH", CH: "CH",
   INDIA: "IN", HINDISTAN: "IN", IN: "IN",
+  PHILIPPINES: "PH", FILIPINLER: "PH", PH: "PH",
   JAPAN: "JP", JAPONYA: "JP", JP: "JP",
   KOREA: "KR", SOUTHKOREA: "KR", GUNEYKORE: "KR", KR: "KR",
   UAE: "AE", UNITEDARABEMIRATES: "AE", AE: "AE",
@@ -1172,6 +1186,13 @@ export function sanitizeVisionBankInfo(value: unknown): unknown {
   // not bank evidence even if the model projects them into bankInfo.
   if (/^[-+]?\d[\d.,]*\s*(?:TRY|TL|EUR|USD|GBP|CHF|JPY|CNY|RUB|AED|SAR)$/i.test(trimmed)) return undefined;
   if (!/\b(?:BANKA|BANK|IBAN|SWIFT|BIC|ACCOUNT|HESAP)\b/i.test(trimmed)) return undefined;
+  // Header/label scaffolds such as "Bank | Accountno. | IBAN" are not account facts.
+  const compact = trimmed.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+  if (/^(?:BANK(?:A)?(?:ACCOUNT(?:NO|NUMBER)?|HESAP)?(?:IBAN)?(?:SWIFT|BIC)?)+$/.test(compact)
+    && !/[A-Z]{2}\d{2}[A-Z0-9]{10,30}/i.test(trimmed.replace(/\s+/g, ""))
+    && !/\d{6,}/.test(trimmed)) {
+    return undefined;
+  }
   return trimmed;
 }
 
@@ -1260,7 +1281,21 @@ export function adaptNaturalInvoiceResponse(
             : evidenceBoundGoodsNumericValue(line, key) ?? null;
         }
         const raw = naturalScalar(line[key]);
-        if (key === "hsCode") return canonicalizeVisionHsCode(raw) ?? null;
+        if (key === "hsCode") {
+          const hs = canonicalizeVisionHsCode(raw);
+          if (typeof hs !== "string" || !hs.trim()) return null;
+          // Item/Material glue (e.g. 00040+3993975 → 000403993975) is not a customs HS/GTIP.
+          const digits = (value: unknown) => String(value ?? "").replace(/\D/g, "");
+          const hsDigits = digits(hs);
+          const itemDigits = digits(naturalScalar(line.itemNo));
+          const productDigits = digits(naturalScalar(line.productCode));
+          if (itemDigits && productDigits && hsDigits === `${itemDigits}${productDigits}`) return null;
+          if (productDigits && hsDigits === productDigits) return null;
+          // Import tables with Item column rarely carry GTIP; 00…. “HS” tokens are usually Item+Material glue
+          // (including copies from a neighboring row, e.g. 00520+3922221 onto item 00530).
+          if (itemDigits.length >= 5 && /^00\d{8,14}$/.test(hsDigits)) return null;
+          return hs;
+        }
         if (key === "origin") return canonicalizeVisionCountry(raw) ?? null;
         if (key === "unit") return sanitizeVisionUnit(raw) ?? null;
         if (key === "productCode" || key === "itemNo") {
