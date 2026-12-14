@@ -51,6 +51,14 @@ export const env = {
 
   authJwtSecret: process.env.AUTH_JWT_SECRET ?? "dev-only-change-this-auth-secret-at-least-32-chars",
   authCookieName: process.env.AUTH_COOKIE_NAME ?? "export_decl_session",
+  // Release paketleri HTTP (localhost/LAN) ile açılır; Secure cookie oturumu düşürür.
+  // AUTH_COOKIE_SECURE=true ile zorla açılabilir. Varsayılan: production'da false değilse env'e bak.
+  authCookieSecure: (() => {
+    const raw = process.env.AUTH_COOKIE_SECURE?.trim().toLowerCase();
+    if (raw === "true" || raw === "1") return true;
+    if (raw === "false" || raw === "0") return false;
+    return false;
+  })(),
   authSessionHours: num(process.env.AUTH_SESSION_HOURS, 12),
   superAdminEmail: process.env.SUPERADMIN_EMAIL ?? "",
   superAdminPassword: process.env.SUPERADMIN_PASSWORD ?? "",

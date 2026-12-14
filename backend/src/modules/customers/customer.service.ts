@@ -16,6 +16,7 @@ import {
   EVRIM_STATUSES,
   NOTIFY_WORKING_MODES
 } from "./customer.models.js";
+import { syncIthalatMusterilerFromCsv } from "./ithalatMusteriGondericiSync.js";
 import {
   makeInitials,
   toAddressDto,
@@ -79,12 +80,29 @@ function asStringArray(v: unknown): string[] {
 // ─── Customers ────────────────────────────────────────────────────────────────
 
 export async function listCustomers(companyId: mongoose.Types.ObjectId): Promise<CustomerDto[]> {
-  const customers = await CustomerModel.find({ companyId }).sort({ name: 1 });
+  let customers = await CustomerModel.find({ companyId }).sort({ name: 1 });
+  // Taze kurulum / boş volume: CSV katalogdan şirkete yaz, sonra tekrar oku.
+  if (customers.length === 0) {
+    try {
+      const sync = await syncIthalatMusterilerFromCsv([companyId]);
+      if (sync.created > 0 || sync.unchanged > 0 || sync.updated > 0) {
+        // eslint-disable-next-line no-console
+        console.log(JSON.stringify({ event: "ithalat.musteri-gonderici.sync.on-list", ...sync }));
+      }
+      customers = await CustomerModel.find({ companyId }).sort({ name: 1 });
+    } catch (error) {
+      console.error(JSON.stringify({
+        event: "ithalat.musteri-gonderici.sync.on-list.failed",
+        companyId: String(companyId),
+        error: error instanceof Error ? error.message : String(error),
+      }));
+    }
+  }
   const counts = await CustomerAddressModel.aggregate<{ _id: string; count: number }>([
     { $match: { companyId } },
     { $group: { _id: "$customerId", count: { $sum: 1 } } }
   ]);
-  const countMap = new Map(counts.map((c) => [c._id, c.count]));
+  const countMap = new Map(counts.map((c) => [String(c._id), c.count]));
   return customers.map((c) => toCustomerDto(c, countMap.get(String(c._id)) ?? 0));
 }
 

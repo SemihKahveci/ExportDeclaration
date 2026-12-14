@@ -55,6 +55,8 @@ export function resolveIthalatMusteriGondericiCsvPath(): string | undefined {
   const candidates = [
     path.resolve(process.cwd(), "data/evrim/ithalat-musteri-gonderici.csv"),
     path.resolve(process.cwd(), "backend/data/evrim/ithalat-musteri-gonderici.csv"),
+    // dist/modules/export-code-tables → /app/backend/data/...
+    path.resolve(__dirname, "../../../../backend/data/evrim/ithalat-musteri-gonderici.csv"),
     path.resolve(__dirname, "../../../data/evrim/ithalat-musteri-gonderici.csv"),
     path.resolve(__dirname, "../../data/evrim/ithalat-musteri-gonderici.csv"),
   ];

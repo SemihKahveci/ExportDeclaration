@@ -19,10 +19,15 @@ export type IthalatMusteriSyncResult = {
   companies: string[];
 };
 
-async function resolveTargetCompanyIds(): Promise<mongoose.Types.ObjectId[]> {
+async function resolveTargetCompanyIds(
+  extraCompanyIds: mongoose.Types.ObjectId[] = []
+): Promise<mongoose.Types.ObjectId[]> {
   const ids = new Set<string>();
   if (mongoose.isValidObjectId(env.installationCompanyId)) {
     ids.add(String(env.installationCompanyId));
+  }
+  for (const raw of extraCompanyIds) {
+    if (raw && mongoose.isValidObjectId(String(raw))) ids.add(String(raw));
   }
   const userCompanies = await AppUserModel.distinct("companyId", {
     companyId: { $ne: null },
@@ -41,12 +46,15 @@ async function resolveTargetCompanyIds(): Promise<mongoose.Types.ObjectId[]> {
 /**
  * CSV katalogundaki müşterileri tüm şirketlere upsert eder.
  * Göndericiler Mongo’ya yazılmaz; CSV’den (ileride endpoint) okunur.
+ * `extraCompanyIds`: liste boşken çağıran şirketi hedefe zorla eklemek için.
  */
-export async function syncIthalatMusterilerFromCsv(): Promise<IthalatMusteriSyncResult> {
+export async function syncIthalatMusterilerFromCsv(
+  extraCompanyIds: mongoose.Types.ObjectId[] = []
+): Promise<IthalatMusteriSyncResult> {
   const sourcePath = resolveIthalatMusteriGondericiCsvPath() ?? null;
   const tables = loadIthalatMusteriGondericiTables();
   const catalog = listUniqueIthalatMusteriler();
-  const companies = await resolveTargetCompanyIds();
+  const companies = await resolveTargetCompanyIds(extraCompanyIds);
 
   let created = 0;
   let updated = 0;

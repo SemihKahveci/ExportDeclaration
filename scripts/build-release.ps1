@@ -151,7 +151,7 @@ foreach ($key in $RequiredReleaseKeys) {
 }
 
 $ReleaseEnvKeys = @(
-    "AUTH_JWT_SECRET", "SUPERADMIN_EMAIL", "SUPERADMIN_PASSWORD", "SUPERADMIN_NAME",
+    "AUTH_JWT_SECRET", "AUTH_COOKIE_SECURE", "SUPERADMIN_EMAIL", "SUPERADMIN_PASSWORD", "SUPERADMIN_NAME",
     "INSTALLATION_COMPANY_ID",
     "LLM_ENABLED", "LLM_BASE_URL", "LLM_API_KEY", "LLM_MODEL",
     "LLM_VISION_ENABLED", "LLM_VISION_MODEL", "LLM_VISION_MAX_PAGES",
@@ -166,7 +166,8 @@ $ReleaseEnvLines = @(
     "COMPOSE_PROJECT_NAME=export-declaration"
 )
 foreach ($key in $ReleaseEnvKeys) {
-    $value = (ReleaseValue $key) -replace "`r", "" -replace "`n", ""
+    $default = if ($key -eq "AUTH_COOKIE_SECURE") { "false" } else { "" }
+    $value = (ReleaseValue $key $default) -replace "`r", "" -replace "`n", ""
     $ReleaseEnvLines += "$key=$value"
 }
 $ReleaseEnvLines | Set-Content "$ReleaseDir\\.env" -Encoding UTF8

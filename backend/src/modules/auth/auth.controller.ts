@@ -10,7 +10,7 @@ function cookieOptions(maxAgeSeconds: number): string {
     "SameSite=Lax",
     `Max-Age=${maxAgeSeconds}`
   ];
-  if (env.nodeEnv === "production") parts.push("Secure");
+  if (env.authCookieSecure) parts.push("Secure");
   return parts.join("; ");
 }
 
