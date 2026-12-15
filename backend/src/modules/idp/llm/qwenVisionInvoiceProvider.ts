@@ -1152,11 +1152,13 @@ export function isGluedOrSpuriousImportHsCode(
   // Remaining rules need an Item column (ithalat); do not reshape ihracat GTİP.
   if (itemDigits.length < 4) return false;
   if (productDigits && hsDigits === `${itemDigits}${productDigits}`) return true;
-  if (itemDigits.length >= 5 && /^00\d{8,14}$/.test(hsDigits)) return true;
+  // Zero-padded Item-style prefix (00040… / 01070… / 01500…) + material digits.
+  // Import tables without an HS column emit these as fake GTİP (incl. neighbor copies).
+  if (/^0\d{9,13}$/.test(hsDigits)) return true;
   if (
     productDigits.length >= 5
     && hsDigits.endsWith(productDigits)
-    && /^00\d{8,14}$/.test(hsDigits)
+    && /^0\d{9,13}$/.test(hsDigits)
     && hsDigits.length >= productDigits.length + 4
   ) {
     return true;

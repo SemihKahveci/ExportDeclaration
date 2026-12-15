@@ -19,6 +19,9 @@ const cases: Array<{
   { hs: "002503801240", itemNo: "00250", productCode: "3801240", glued: true },
   { hs: "007603969091", itemNo: "00760", productCode: "3969091", glued: true },
   { hs: "015003956064", itemNo: "01500", productCode: "3956064", glued: true },
+  // Neighbor Item prefix 01xxx (not only 00xxx)
+  { hs: "010703975931", itemNo: "00990", productCode: "003431967", glued: true },
+  { hs: "012103906590", itemNo: "01250", productCode: "3974362", glued: true },
   { hs: "848210900011", itemNo: "00010", productCode: "3905101", glued: false },
 ];
 
