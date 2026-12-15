@@ -1134,11 +1134,9 @@ function hsDigitsOnly(value: unknown): string {
 }
 
 /**
- * Item/Material glue mistaken for GTİP/HS (Erpilic/Marel-class tables):
- * - exact `itemNo + productCode`
- * - hs == productCode alone
- * - import Item column present + `00……` long digit token (incl. neighbor-row copies)
- * - `00……` token ending with the row material (prefix is another Item)
+ * Item/Material glue mistaken for GTİP/HS (import tables with Item + Material).
+ * Dynamic: shape of the same row’s codes — no supplier/layout constants.
+ * Safe when `itemNo` absent (typical ihracat): only rejects hs == productCode digits.
  */
 export function isGluedOrSpuriousImportHsCode(
   hsCode: unknown,
@@ -1150,8 +1148,10 @@ export function isGluedOrSpuriousImportHsCode(
   if (!hsDigits) return false;
   const itemDigits = hsDigitsOnly(itemNo);
   const productDigits = hsDigitsOnly(productCode);
-  if (itemDigits && productDigits && hsDigits === `${itemDigits}${productDigits}`) return true;
   if (productDigits && hsDigits === productDigits) return true;
+  // Remaining rules need an Item column (ithalat); do not reshape ihracat GTİP.
+  if (itemDigits.length < 4) return false;
+  if (productDigits && hsDigits === `${itemDigits}${productDigits}`) return true;
   if (itemDigits.length >= 5 && /^00\d{8,14}$/.test(hsDigits)) return true;
   if (
     productDigits.length >= 5

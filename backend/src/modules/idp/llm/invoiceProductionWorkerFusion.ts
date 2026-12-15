@@ -980,14 +980,16 @@ export async function fuseInvoiceVisionIntoWorkerCandidates(params: {
         )
       )
     };
-    const fusedCandidates = stripGluedImportHsCodeCandidates(
-      mergeInvoiceCandidateSources(
-        primaryFused,
-        roleBoundWithoutCompetingGoods,
-        originFillIn,
-        hsFillIn
-      )
+    // İthalat: Item/Material glue GTİP’e dönmesin. İhracat F8/Vision yoluna dokunma.
+    const mergedCandidates = mergeInvoiceCandidateSources(
+      primaryFused,
+      roleBoundWithoutCompetingGoods,
+      originFillIn,
+      hsFillIn
     );
+    const fusedCandidates = isIthalatLane
+      ? stripGluedImportHsCodeCandidates(mergedCandidates)
+      : mergedCandidates;
 
     const associatedCandidates = associateExplicitGoodsUnitsFromQuantity({
       canonicalDocument: params.canonicalDocument,
