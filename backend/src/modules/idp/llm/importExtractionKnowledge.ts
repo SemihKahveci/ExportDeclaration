@@ -4,7 +4,7 @@
  * Add rules only after deterministic contract/generalization tests pass.
  * Never add supplier names, invoice-specific values, ground-truth answers or page-position shortcuts.
  */
-export const IMPORT_EXTRACTION_KNOWLEDGE_VERSION = "import-knowledge-v2" as const;
+export const IMPORT_EXTRACTION_KNOWLEDGE_VERSION = "import-knowledge-v3" as const;
 
 export const IMPORT_EXTRACTION_VERIFIED_KNOWLEDGE = `
 Verified general import-document knowledge:
@@ -14,6 +14,8 @@ Verified general import-document knowledge:
 - invoiceDate is the commercial invoice issue date only. Do not use A.TR endorsement dates, exporter declaration dates, order/delivery/shipment/due dates as invoiceDate unless the page is clearly a commercial invoice and the label identifies the invoice issue role.
 - When a goods table has both Item (Pos/Line/Item No) and Material (Material/Article/Part/Catalog/Stock) columns, they are different roles: Item → itemNo, Material/Article → productCode. Never copy Item into productCode and never copy Material into itemNo. There is no fixed digit-length rule for either code; preserve visible characters and leading zeroes as printed.
 - Product / material / article / catalog / part / stock numbers are not HS/GTIP/tariff codes merely because they look numeric. Populate hsCode only when the document semantically identifies HS/HSN/GTIP/tariff/customs code (or language-equivalent). If no HS/GTIP column or label is present, leave hsCode null — do not invent, pad, concatenate, or promote Item/Material values into hsCode.
+- On a commercial goods row, Quantity (Qty/Miktar/Menge/Anzahl) and Unit price (Price/Birim fiyat/Preis/Bedrag) are separate columns from Item and Material. When those columns are visible for the row, extract quantity and unitPrice together with lineTotal. Do not leave quantity or unitPrice null when a printed commercial quantity and unit price exist for that same Item/Material row, even if lineTotal is easier to read.
+- Never copy Item/Pos/line numbers into quantity. Never use package/box/handling counts as goods quantity.
 - Country of origin / menşe / ursprung on a goods row is goods origin, not seller country, buyer country, destination, export country, or bank country. Sub-rows labelled Country of origin / Total weight under a goods row belong to that same commercial row; they are not separate goods lines.
 - Package / handling / box summary rows (for example Package No + Box) are not commercial goods lines even when they carry a shipment total amount.
 - Multilingual labels are role-equivalent when context is unambiguous (for example Invoice/Fatura/Rechnung; Country of origin/Menşe/Ursprung; Gross weight/Bruto-gewicht/Bruttogewicht; Consignee/Geadresseerde/Empfänger; Item/Pos; Material/Article). Prefer semantic role over language.

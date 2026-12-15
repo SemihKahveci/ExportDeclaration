@@ -36,7 +36,7 @@ const exportSkillSrc = readLlm("invoiceExtractionSkill.ts");
 const laneResolverSrc = readLlm("extractionSkillByLane.ts");
 const visionProviderSrc = readLlm("qwenVisionInvoiceProvider.ts");
 
-assert.equal(IMPORT_EXTRACTION_KNOWLEDGE_VERSION, "import-knowledge-v2");
+assert.equal(IMPORT_EXTRACTION_KNOWLEDGE_VERSION, "import-knowledge-v3");
 assert.equal(IMPORT_EXTRACTION_SKILL_VERSION, "import-extraction-v2");
 assert.ok(IMPORT_EXTRACTION_SYSTEM_PROMPT.includes(IMPORT_EXTRACTION_VERIFIED_KNOWLEDGE));
 assert.ok(IMPORT_EXTRACTION_FIELDS.includes("goodsLines[].itemNo"));
