@@ -8,6 +8,7 @@ import type {
   FieldCandidate,
   FieldCandidateEnvelope,
 } from "../domain/fieldCandidate.types.js";
+import { isGluedOrSpuriousImportHsCode } from "../llm/qwenVisionInvoiceProvider.js";
 
 const EXTRACTOR = "invoice-hs-generic-v1";
 const ROW_FIELD_RE = /^goodsLines\.(\d+)\.([A-Za-z0-9_]+)$/;
@@ -202,6 +203,10 @@ export function discoverInvoiceHsFieldCandidates(
   const emitHs = (rowIndex: number, page: CanonicalPage, word: CanonicalWord, digits: string) => {
     const field = `goodsLines.${rowIndex}.hsCode`;
     if (fields[field]?.length) return false;
+    const itemNo = firstCandidate(goodsCandidates.fields, `goodsLines.${rowIndex}.itemNo`)?.value;
+    const productCode = firstCandidate(goodsCandidates.fields, `goodsLines.${rowIndex}.productCode`)?.value;
+    // OCR digit-column fill must not revive Item/Material glue as GTİP.
+    if (isGluedOrSpuriousImportHsCode(digits, itemNo, productCode)) return false;
     const candidate: FieldCandidate<string> = {
       candidateId: `${segmentId}:hs:line-${rowIndex + 1}`,
       field,

@@ -1129,6 +1129,41 @@ export function canonicalizeVisionHsCode(value: unknown): unknown {
   return cleaned || value;
 }
 
+function hsDigitsOnly(value: unknown): string {
+  return String(value ?? "").replace(/\D/g, "");
+}
+
+/**
+ * Item/Material glue mistaken for GTİP/HS (Erpilic/Marel-class tables):
+ * - exact `itemNo + productCode`
+ * - hs == productCode alone
+ * - import Item column present + `00……` long digit token (incl. neighbor-row copies)
+ * - `00……` token ending with the row material (prefix is another Item)
+ */
+export function isGluedOrSpuriousImportHsCode(
+  hsCode: unknown,
+  itemNo?: unknown,
+  productCode?: unknown
+): boolean {
+  const hs = canonicalizeVisionHsCode(hsCode);
+  const hsDigits = hsDigitsOnly(hs);
+  if (!hsDigits) return false;
+  const itemDigits = hsDigitsOnly(itemNo);
+  const productDigits = hsDigitsOnly(productCode);
+  if (itemDigits && productDigits && hsDigits === `${itemDigits}${productDigits}`) return true;
+  if (productDigits && hsDigits === productDigits) return true;
+  if (itemDigits.length >= 5 && /^00\d{8,14}$/.test(hsDigits)) return true;
+  if (
+    productDigits.length >= 5
+    && hsDigits.endsWith(productDigits)
+    && /^00\d{8,14}$/.test(hsDigits)
+    && hsDigits.length >= productDigits.length + 4
+  ) {
+    return true;
+  }
+  return false;
+}
+
 /** Repair common OCR mojibake for well-known commercial units only. */
 export function sanitizeVisionUnit(value: unknown): unknown {
   if (typeof value !== "string") return value;
@@ -1284,16 +1319,9 @@ export function adaptNaturalInvoiceResponse(
         if (key === "hsCode") {
           const hs = canonicalizeVisionHsCode(raw);
           if (typeof hs !== "string" || !hs.trim()) return null;
-          // Item/Material glue (e.g. 00040+3993975 → 000403993975) is not a customs HS/GTIP.
-          const digits = (value: unknown) => String(value ?? "").replace(/\D/g, "");
-          const hsDigits = digits(hs);
-          const itemDigits = digits(naturalScalar(line.itemNo));
-          const productDigits = digits(naturalScalar(line.productCode));
-          if (itemDigits && productDigits && hsDigits === `${itemDigits}${productDigits}`) return null;
-          if (productDigits && hsDigits === productDigits) return null;
-          // Import tables with Item column rarely carry GTIP; 00…. “HS” tokens are usually Item+Material glue
-          // (including copies from a neighboring row, e.g. 00520+3922221 onto item 00530).
-          if (itemDigits.length >= 5 && /^00\d{8,14}$/.test(hsDigits)) return null;
+          if (isGluedOrSpuriousImportHsCode(hs, naturalScalar(line.itemNo), naturalScalar(line.productCode))) {
+            return null;
+          }
           return hs;
         }
         if (key === "origin") return canonicalizeVisionCountry(raw) ?? null;

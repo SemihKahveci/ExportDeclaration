@@ -16,6 +16,7 @@ import {
   canonicalizeCountryFieldCandidates,
   canonicalizeVisionCountry,
   discoverDocumentScopedGoodsOriginIso,
+  isGluedOrSpuriousImportHsCode,
   QwenVisionInvoiceProvider,
   sanitizeVisionBankInfo,
   sanitizeVisionPaymentType
@@ -146,6 +147,26 @@ export function canonicalNativeGoodsCodeCandidatesOf(data: Record<string, unknow
     }));
   }
   return { version: "1", fields };
+}
+
+/** Drop Item/Material glue revived as goodsLines[].hsCode after Vision/OCR fill. */
+export function stripGluedImportHsCodeCandidates(
+  candidates: FieldCandidateEnvelope
+): FieldCandidateEnvelope {
+  const fields: FieldCandidateEnvelope["fields"] = { ...candidates.fields };
+  for (const [field, source] of Object.entries(fields)) {
+    const match = /^goodsLines\.(\d+)\.hsCode$/.exec(field);
+    if (!match || !source?.length) continue;
+    const row = match[1];
+    const itemNo = fields[`goodsLines.${row}.itemNo`]?.[0]?.value;
+    const productCode = fields[`goodsLines.${row}.productCode`]?.[0]?.value;
+    const retained = source.filter(
+      (candidate) => !isGluedOrSpuriousImportHsCode(candidate.value, itemNo, productCode)
+    );
+    if (retained.length) fields[field] = retained;
+    else delete fields[field];
+  }
+  return { version: candidates.version, fields };
 }
 
 /**
@@ -959,11 +980,13 @@ export async function fuseInvoiceVisionIntoWorkerCandidates(params: {
         )
       )
     };
-    const fusedCandidates = mergeInvoiceCandidateSources(
-      primaryFused,
-      roleBoundWithoutCompetingGoods,
-      originFillIn,
-      hsFillIn
+    const fusedCandidates = stripGluedImportHsCodeCandidates(
+      mergeInvoiceCandidateSources(
+        primaryFused,
+        roleBoundWithoutCompetingGoods,
+        originFillIn,
+        hsFillIn
+      )
     );
 
     const associatedCandidates = associateExplicitGoodsUnitsFromQuantity({
