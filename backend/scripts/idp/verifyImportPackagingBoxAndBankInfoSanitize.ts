@@ -10,6 +10,17 @@ import {
 } from "../../src/modules/idp/llm/qwenVisionInvoiceProvider.js";
 
 assert.equal(isNonCommercialGoodsLine({ description: "Box", unit: "HANDL.U" } as never), true);
+assert.equal(isNonCommercialGoodsLine({ description: "Box" } as never), true);
+assert.equal(
+  isNonCommercialGoodsLine({
+    description: "Box",
+    productCode: "090100651",
+    quantity: 1,
+    unitPrice: 12,
+    lineTotal: 12,
+  } as never),
+  false
+);
 assert.equal(
   isNonCommercialGoodsLine({
     description: "Ball joint rod end 16 X M",

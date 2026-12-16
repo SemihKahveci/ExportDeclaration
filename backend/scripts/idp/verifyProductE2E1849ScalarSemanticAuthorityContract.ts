@@ -27,5 +27,11 @@ assert.equal(value(shipment,"packageInfo.netKg"),7204.01);
 
 const header=discoverInvoiceHeaderPartyFieldCandidates(doc(["INVOICE DATE: June 05th, 2026"]),"segment-001");
 assert.equal(value(header,"header.invoiceDate"),"2026-06-05");
+const bareDate=discoverInvoiceHeaderPartyFieldCandidates(doc(["Date 4 November 2026 Subject Invoice 10224865"]),"segment-001");
+assert.equal(value(bareDate,"header.invoiceDate"),"2026-11-04");
+const colonDate=discoverInvoiceHeaderPartyFieldCandidates(doc(["Date :16 November 2026 Subject :Invoice 10226332"]),"segment-001");
+assert.equal(value(colonDate,"header.invoiceDate"),"2026-11-16");
+const dueDate=discoverInvoiceHeaderPartyFieldCandidates(doc(["Due Date 4 November 2026"]),"segment-001");
+assert.equal(value(dueDate,"header.invoiceDate"),undefined);
 
 console.log(JSON.stringify({event:"product-e2e-1.8.49.scalar-semantic-authority.contract.passed",acceptance:{explicitKurBilgisiExchangeRate:true,explicitInvoiceTotalAndCurrency:true,explicitBankEvidence:true,customsReferenceCannotBecomePayment:true,combinedDeliveryPaymentSplit:true,explicitPackageSummary:true,explicitGrossNetSummary:true,englishMonthInvoiceDate:true,existingPaymentTermPreserved:true},guardrails:{supplierSpecificRules:false,invoiceSpecificConstants:false,fixedColumnCoordinates:false,directNormalizedWrite:false,modelInferenceRequired:false}},null,2));

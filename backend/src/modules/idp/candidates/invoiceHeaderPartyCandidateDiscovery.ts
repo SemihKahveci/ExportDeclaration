@@ -322,6 +322,36 @@ function invoiceDate(
       .sort((a,b) => Math.abs(centerY(a.bbox)-centerY(combined.bbox)) - Math.abs(centerY(b.bbox)-centerY(combined.bbox)));
     for (const line of nearby) { const value = parseEnglishDate(line.text); if (value) return { value, line }; }
   }
+  // Bare "Date" plus an English month (Date 4 November 2026). Due/delivery/order
+  // dates stay rejected. One unambiguous hit, or the hit that also names the invoice.
+  const roleReject = /\b(?:DUE|DELIVERY|DELIVER|ORDER|SHIPMENT|SHIPPING|PAYMENT|PRINT|PRINTED|DISPATCH|EXPIRY|EXPIRE|EXPIRATION|ENTRY|DEPARTURE|ARRIVAL|PRODUCTION|MANUFACTURE|MANUFACTURING)\s+DATE\b|\bDATE\s+OF\s+(?:DELIVERY|SHIPMENT|ORDER|PAYMENT|EXPIRY)\b/;
+  const hits: Array<{ value: string; line: EvidenceLine }> = [];
+  for (const line of lines) {
+    const words = semanticWords(line.text);
+    if (roleReject.test(words) || !/\bDATE\b/.test(words)) continue;
+    const inline = words.match(/\bDATE\s+(\d{1,2}\s+[A-Z]+\s+\d{4})\b/);
+    const inlineDate = inline ? parseEnglishDate(inline[1]!) : undefined;
+    if (inlineDate) {
+      hits.push({ value: inlineDate, line });
+      continue;
+    }
+    if (!/^DATE$/.test(words)) continue;
+    const nearby = lines.filter((other) => other.pageNumber === line.pageNumber && other !== line)
+      .filter((other) => centerY(other.bbox) >= centerY(line.bbox) - 0.004 && centerY(other.bbox) <= centerY(line.bbox) + 0.045)
+      .filter((other) => other.bbox.x0 >= line.bbox.x0 - 0.02)
+      .sort((a, b) => Math.abs(centerY(a.bbox) - centerY(line.bbox)) - Math.abs(centerY(b.bbox) - centerY(line.bbox)) || a.bbox.x0 - b.bbox.x0);
+    for (const other of nearby) {
+      if (roleReject.test(semanticWords(other.text))) continue;
+      const value = parseEnglishDate(other.text);
+      if (value) {
+        hits.push({ value, line: other });
+        break;
+      }
+    }
+  }
+  if (hits.length === 1) return hits[0];
+  const withInvoice = hits.filter((hit) => /\b(?:INVOICE|FATURA|SUBJECT)\b/.test(semanticWords(hit.line.text)));
+  if (withInvoice.length === 1) return withInvoice[0];
   return undefined;
 }
 

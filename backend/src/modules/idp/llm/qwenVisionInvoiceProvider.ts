@@ -462,6 +462,12 @@ function isPackagingUnit(unit: unknown): boolean {
   return /\b(?:koli|kol[iı]|package|packages|box|boxes|carton|cartons|pallet|palet|ctn|pkg)\b/i.test(trimmed);
 }
 
+/** Description is only a packaging word (Box, Koli, …), not a product name with extra text. */
+function isBarePackagingDescription(description: string): boolean {
+  const folded = foldInvoiceLatinText(description).trim().replace(/[.:,;]+$/g, "");
+  return /^(?:box|boxes|carton|cartons|pallet|palet|palets|package|packages|koli|koliler|kutu|kutular|handl\.?\s*u|handling\s*unit)$/i.test(folded);
+}
+
 /** Fold invoice Latin text for regex matching (Turkish ı/İ + combining marks). */
 export function foldInvoiceLatinText(text: string): string {
   return text
@@ -568,8 +574,18 @@ export function isNonCommercialGoodsLine(line: NaturalGoodsLine): boolean {
   // Even when a package number leaks into productCode/itemNo, it is not a goods row.
   if (
     description
-    && /^(?:box|boxes|carton|cartons|pallet|palet|package|koli)$/i.test(description)
+    && isBarePackagingDescription(description)
     && isPackagingUnit(line.unit)
+    && lineNumeric(line, "unitPrice") == null
+  ) {
+    return true;
+  }
+  // Same packaging word with the unit column empty. A real product named only
+  // "Box" still stays when it has a catalog code or a unit price.
+  if (
+    description
+    && isBarePackagingDescription(description)
+    && !hasCatalogGoodsIdentity(line)
     && lineNumeric(line, "unitPrice") == null
   ) {
     return true;
@@ -933,7 +949,7 @@ export function sanitizeNaturalGoodsLines(lines: NaturalGoodsLine[]): NaturalGoo
           ? "export_shipment_footer"
           : description && isOriginDeclarationText(description)
             ? "origin_declaration"
-            : isPackagingUnit(line.unit)
+            : isPackagingUnit(line.unit) || (description && isBarePackagingDescription(description))
               ? "packaging_summary"
               : "non_commercial";
       const dropPayload = {
